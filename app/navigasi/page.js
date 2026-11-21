@@ -14,6 +14,7 @@ export default function NavigasiPage() {
   const [search, setSearch] = useState("");
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [roomStatus, setRoomStatus] = useState(null);
+  const [roomStatuses, setRoomStatuses] = useState({});
   const [isDark, setIsDark] = useState(true);
   const [isThemeReady, setIsThemeReady] = useState(false);
 
@@ -61,6 +62,29 @@ export default function NavigasiPage() {
     };
 
     fetchRooms();
+  }, []);
+
+  useEffect(() => {
+    const fetchRoomStatuses = async () => {
+      try {
+        const response = await fetch("/api/rooms/status");
+        const data = await response.json();
+
+        if (data.success) {
+          setRoomStatuses(
+            Object.fromEntries(
+              data.rooms.map((room) => [room.id, room])
+            )
+          );
+        }
+      } catch (error) {
+        console.error("Gagal mengambil status semua ruangan:", error);
+      }
+    };
+
+    fetchRoomStatuses();
+    const interval = setInterval(fetchRoomStatuses, 60000);
+    return () => clearInterval(interval);
   }, []);
 
   /* ===== AMBIL STATUS REAL-TIME RUANGAN ===== */
@@ -338,6 +362,23 @@ export default function NavigasiPage() {
                         >
                           🏢 {room.nama_gedung} • Lantai {room.lantai}
                         </p>
+                        {roomStatuses[room.id] && (
+                          <p
+                            className={`mt-2 text-xs font-bold ${
+                              roomStatuses[room.id].status === "digunakan"
+                                ? isDark
+                                  ? "text-red-300"
+                                  : "text-red-700"
+                                : isDark
+                                  ? "text-emerald-300"
+                                  : "text-emerald-700"
+                            }`}
+                          >
+                            {roomStatuses[room.id].status === "digunakan"
+                              ? `Sedang digunakan • ${roomStatuses[room.id].kegiatan}`
+                              : "Tersedia"}
+                          </p>
+                        )}
                       </div>
 
                       <button
@@ -460,6 +501,13 @@ export default function NavigasiPage() {
                         <p className="mt-1 text-sm">
                           {roomStatus.mulai} - {roomStatus.selesai}
                         </p>
+                        {roomStatus.jadwal_berikutnya && (
+                          <p className="mt-2 text-xs">
+                            Berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
+                            {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
+                            {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div
@@ -473,6 +521,13 @@ export default function NavigasiPage() {
                         <p className="mt-1 text-sm">
                           Tidak ada kegiatan yang sedang berlangsung.
                         </p>
+                        {roomStatus.jadwal_berikutnya && (
+                          <p className="mt-2 text-xs">
+                            Jadwal berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
+                            {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
+                            {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
+                          </p>
+                        )}
                       </div>
                     )}
 

@@ -6,6 +6,7 @@ import Link from "next/link";
 export default function AkademikPage() {
   /* ===== STATE DATA MAHASISWA ===== */
   const [mahasiswa, setMahasiswa] = useState(null);
+  const [scheduleToday, setScheduleToday] = useState(null);
   const [isDark, setIsDark] = useState(true);
   const [isThemeReady, setIsThemeReady] = useState(false);
 
@@ -47,6 +48,22 @@ export default function AkademikPage() {
     };
 
     fetchMahasiswa();
+  }, []);
+
+  useEffect(() => {
+    const fetchSchedule = async () => {
+      try {
+        const response = await fetch("/api/schedules/today");
+        const data = await response.json();
+        setScheduleToday(data.success ? data : null);
+      } catch (error) {
+        console.error("Gagal mengambil jadwal hari ini:", error);
+      }
+    };
+
+    fetchSchedule();
+    const interval = setInterval(fetchSchedule, 60000);
+    return () => clearInterval(interval);
   }, []);
 
   if (!isThemeReady) {
@@ -156,7 +173,7 @@ export default function AkademikPage() {
               isDark ? "text-slate-300" : "text-slate-600"
             }`}
           >
-            Informasi akademik, status KRS, dosen wali, dan bantuan untuk
+            Informasi akademik, jadwal kuliah, dosen wali, dan bantuan untuk
             kebutuhan perkuliahan.
           </p>
         </header>
@@ -317,6 +334,107 @@ export default function AkademikPage() {
           </div>
         </section>
 
+        {/* ===== JADWAL HARI INI ===== */}
+        <section
+          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+            isDark
+              ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
+              : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2
+                className={`text-xl font-bold ${
+                  isDark ? "text-white" : "text-slate-900"
+                }`}
+              >
+                Jadwal Hari Ini
+              </h2>
+              {scheduleToday && (
+                <p
+                  className={`mt-1 text-xs ${
+                    isDark ? "text-slate-400" : "text-slate-500"
+                  }`}
+                >
+                  {scheduleToday.day}, {scheduleToday.time.slice(0, 5)} WITA
+                </p>
+              )}
+            </div>
+          </div>
+
+          {scheduleToday ? (
+            scheduleToday.schedules.length > 0 ? (
+              <div className="mt-4 space-y-3">
+                {scheduleToday.schedules.map((schedule) => (
+                  <div
+                    key={schedule.id}
+                    className={`rounded-2xl border p-4 ${
+                      isDark
+                        ? "border-white/10 bg-black/30"
+                        : "border-slate-200/80 bg-white/75"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p
+                          className={`text-sm font-bold ${
+                            isDark ? "text-white" : "text-slate-900"
+                          }`}
+                        >
+                          {schedule.nama_kegiatan}
+                        </p>
+                        <p
+                          className={`mt-1 text-xs ${
+                            isDark ? "text-slate-400" : "text-slate-500"
+                          }`}
+                        >
+                          {schedule.nama_ruangan} • {schedule.mulai.slice(0, 5)}-
+                          {schedule.selesai.slice(0, 5)} WITA
+                        </p>
+                      </div>
+
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          schedule.status === "sedang_berlangsung"
+                            ? isDark
+                              ? "bg-red-500/15 text-red-300"
+                              : "bg-red-100 text-red-700"
+                            : schedule.status === "selesai"
+                              ? isDark
+                                ? "bg-slate-500/15 text-slate-300"
+                                : "bg-slate-100 text-slate-600"
+                              : isDark
+                                ? "bg-blue-500/15 text-blue-300"
+                                : "bg-blue-100 text-blue-700"
+                        }`}
+                      >
+                        {schedule.status_label}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p
+                className={`mt-4 text-sm ${
+                  isDark ? "text-slate-400" : "text-slate-500"
+                }`}
+              >
+                Tidak ada jadwal kuliah hari ini.
+              </p>
+            )
+          ) : (
+            <p
+              className={`mt-4 text-sm ${
+                isDark ? "text-slate-400" : "text-slate-500"
+              }`}
+            >
+              Memuat jadwal hari ini...
+            </p>
+          )}
+        </section>
+
         {/* ===== PROSEDUR AKADEMIK ===== */}
         <section
           className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
@@ -338,10 +456,9 @@ export default function AkademikPage() {
               isDark ? "text-slate-300" : "text-slate-600"
             }`}
           >
-            NAVIPUS (Campus Guide Copilot) dapat membantu menjelaskan KRS,
-            jadwal kuliah, dosen wali, pembuatan draft surat akademik, dan
-            prosedur akademik lainnya langsung melalui asisten AI di halaman
-            beranda.
+            NAVIPUS (Campus Guide Copilot) dapat membantu menjelaskan jadwal
+            kuliah, dosen wali, pembuatan draft surat akademik, dan prosedur
+            akademik lainnya langsung melalui asisten AI di halaman beranda.
           </p>
         </section>
       </div>

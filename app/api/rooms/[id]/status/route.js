@@ -52,6 +52,19 @@ export async function GET(request, { params }) {
     /* ===== CEK STATUS RUANGAN ===== */
 
     if (result.rows.length > 0) {
+      const nextResult = await pool.query(
+        `
+        SELECT nama_kegiatan, mulai, selesai
+        FROM schedules
+        WHERE room_id = $1
+          AND hari = $2
+          AND mulai > $3::time
+        ORDER BY mulai ASC
+        LIMIT 1;
+        `,
+        [id, hariWITA, waktuWITA]
+      );
+
       return Response.json({
         status: "digunakan",
         label: "Sedang digunakan",
@@ -60,8 +73,22 @@ export async function GET(request, { params }) {
         kegiatan: result.rows[0].nama_kegiatan,
         mulai: result.rows[0].mulai,
         selesai: result.rows[0].selesai,
+        jadwal_berikutnya: nextResult.rows[0] || null,
       });
     }
+
+    const nextResult = await pool.query(
+      `
+      SELECT nama_kegiatan, mulai, selesai
+      FROM schedules
+      WHERE room_id = $1
+        AND hari = $2
+        AND selesai > $3::time
+      ORDER BY mulai ASC
+      LIMIT 1;
+      `,
+      [id, hariWITA, waktuWITA]
+    );
 
     return Response.json({
       status: "tersedia",
@@ -69,6 +96,7 @@ export async function GET(request, { params }) {
       waktu: waktuWITA,
       hari: hariWITA,
       kegiatan: null,
+      jadwal_berikutnya: nextResult.rows[0] || null,
     });
   } catch (error) {
     console.error("Room Status API Error:", error);

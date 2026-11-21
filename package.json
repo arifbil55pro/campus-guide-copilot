@@ -9,7 +9,8 @@
     "lint": "eslint",
     "set-pin": "node scripts/set-student-pin.mjs",
     "setup-rfid": "node scripts/setup-rfid-schema.mjs",
-    "register-rfid": "node scripts/register-rfid-card.mjs"
+    "register-rfid": "node scripts/register-rfid-card.mjs",
+    "seed-schedules": "node scripts/seed-schedules.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
