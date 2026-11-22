@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 export default function Home() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
-  const [pendingLetter, setPendingLetter] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const [isDark, setIsDark] = useState(true);
@@ -29,7 +28,7 @@ export default function Home() {
       setIsDark(true);
     } else {
       const prefersDark = window.matchMedia(
-        "(prefers-color-scheme: dark)"
+        "(prefers-color-scheme: dark)",
       ).matches;
       setIsDark(prefersDark);
     }
@@ -75,7 +74,6 @@ export default function Home() {
 
   /* ===== SUGGESTION CHIPS ===== */
   const suggestions = [
-    "Di mana lokasi Perpustakaan?",
     "Di mana letak Gedung Kuliah Terpadu",
     "Di mana letak Gedung Informatika",
     "Jadwal kuliah semester ini",
@@ -93,7 +91,6 @@ export default function Home() {
   /* ===== FUNGSI RESET CHAT ===== */
   const handleReset = () => {
     setMessages([]);
-    setPendingLetter(null);
   };
 
   /* ===== FUNGSI KIRIM PESAN ===== */
@@ -111,18 +108,6 @@ export default function Home() {
     setIsLoading(true);
 
     try {
-      const lowerInput = messageText.toLowerCase().trim();
-      const isConfirmation = Boolean(
-        pendingLetter &&
-          (lowerInput === "ya" ||
-            lowerInput === "iya" ||
-            lowerInput === "iyaa" ||
-            lowerInput === "ya, simpan" ||
-            lowerInput === "iya, simpan" ||
-            lowerInput === "setuju" ||
-            lowerInput === "simpan")
-      );
-
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
@@ -132,20 +117,11 @@ export default function Home() {
           message: messageText,
           messages: [...messages, userMessage],
           nim: student.nim,
-          confirmed: isConfirmation,
-          pendingLetter: isConfirmation ? pendingLetter : null,
         }),
       });
 
       const data = await response.json();
 
-      if (data.preview === true && data.pendingLetter) {
-        setPendingLetter(data.pendingLetter);
-      }
-
-      if (isConfirmation && !data.pendingLetter) {
-        setPendingLetter(null);
-      }
 
       const botMessage = {
         role: "assistant",
@@ -297,8 +273,8 @@ export default function Home() {
                 isDark ? "text-slate-300" : "text-slate-600"
               }`}
             >
-              Asisten AI untuk membantu mahasiswa menemukan informasi akademik,
-              lokasi kampus, dan layanan mahasiswa.
+              Asisten AI untuk membantu mahasiswa menemukan jadwal kuliah,
+              lokasi kampus, dan status ruangan.
             </p>
           </div>
           <div
@@ -416,8 +392,8 @@ export default function Home() {
                   isDark ? "text-slate-400" : "text-slate-400"
                 }`}
               >
-                Belum ada percakapan. Ketik pesan atau pilih topik rekomendasi di
-                bawah!
+                Belum ada percakapan. Ketik pesan atau pilih topik rekomendasi
+                di bawah!
               </div>
             )}
 
@@ -453,8 +429,8 @@ export default function Home() {
                       message.role === "user"
                         ? "rounded-br-none bg-gradient-to-r from-blue-600 via-blue-700 to-red-600 text-white shadow-blue-900/20"
                         : isDark
-                        ? "rounded-bl-none border border-white/15 bg-white/10 text-slate-100 backdrop-blur-md"
-                        : "rounded-bl-none border border-slate-200/80 bg-white/90 text-slate-800"
+                          ? "rounded-bl-none border border-white/15 bg-white/10 text-slate-100 backdrop-blur-md"
+                          : "rounded-bl-none border border-slate-200/80 bg-white/90 text-slate-800"
                     }`}
                   >
                     {message.text}
@@ -570,9 +546,9 @@ export default function Home() {
               isDark ? "text-white" : "text-slate-900"
             }`}
           >
-            Pintasan Layanan
+            Pintasan
           </h2>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <Link href="/akademik">
               <div
                 className={`group rounded-2xl border p-5 backdrop-blur-xl transition-all duration-200 hover:-translate-y-1 ${
@@ -602,7 +578,7 @@ export default function Home() {
                     isDark ? "text-slate-300" : "text-slate-500"
                   }`}
                 >
-                  KRS, jadwal kuliah, dosen wali, dan prosedur akademik.
+                  Jadwal kuliah dan informasi dosen wali.
                 </p>
               </div>
             </Link>
@@ -641,39 +617,6 @@ export default function Home() {
               </div>
             </Link>
 
-            <Link href="/layanan">
-              <div
-                className={`group rounded-2xl border p-5 backdrop-blur-xl transition-all duration-200 hover:-translate-y-1 ${
-                  isDark
-                    ? "border-white/15 bg-white/[0.06] hover:border-red-400/50 hover:bg-white/[0.1] hover:shadow-lg hover:shadow-red-950/50"
-                    : "border-white/90 bg-white/70 shadow-sm hover:border-red-300 hover:bg-white/90 hover:shadow-md"
-                }`}
-              >
-                <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-2xl text-2xl transition-all duration-300 ${
-                    isDark
-                      ? "bg-red-500/15 text-red-300 group-hover:bg-red-600 group-hover:text-white"
-                      : "bg-red-50 text-red-600 group-hover:bg-red-600 group-hover:text-white"
-                  }`}
-                >
-                  🏢
-                </div>
-                <h3
-                  className={`mt-3 font-bold ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  Layanan Mahasiswa
-                </h3>
-                <p
-                  className={`mt-1 text-xs leading-relaxed ${
-                    isDark ? "text-slate-300" : "text-slate-500"
-                  }`}
-                >
-                  Informasi beasiswa, surat kelakuan baik, dan layanan kampus.
-                </p>
-              </div>
-            </Link>
           </div>
         </section>
       </div>

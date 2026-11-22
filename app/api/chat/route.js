@@ -28,30 +28,6 @@ const findLocationTool = {
 };
 
 
-/* ===== TOOL FIND SERVICE ===== */
-
-const findServiceTool = {
-  functionDeclarations: [
-    {
-      name: "find_service",
-      description:
-        "Mencari informasi layanan mahasiswa berdasarkan nama layanan dari database kampus.",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          nama: {
-            type: "STRING",
-            description: "Nama layanan mahasiswa yang ingin dicari.",
-          },
-        },
-        required: ["nama"],
-      },
-    },
-  ],
-};
-
-
-
 /* ===== TOOL FIND ROOM ===== */
 
 const findRoomTool = {
@@ -72,46 +48,6 @@ const findRoomTool = {
       },
     },
   ],
-};
-
-/* ===== TOOL CHECK KRS STATUS ===== */
-
-const checkKrsStatusTool = {
-
-  
-  functionDeclarations: [
-
-    {
-
-      name: "check_krs_status",
-
-      description:
-        "Mengecek status KRS mahasiswa berdasarkan NIM dari database kampus.",
-
-      parameters: {
-
-        type: "OBJECT",
-
-        properties: {
-
-          nim: {
-
-            type: "STRING",
-
-            description: "NIM mahasiswa yang ingin dicek status KRS-nya.",
-
-          },
-
-        },
-
-        required: ["nim"],
-
-      },
-
-    },
-
-  ],
-
 };
 
 /* ===== TOOL GET ADVISOR ===== */
@@ -195,63 +131,6 @@ const getRoomStatusTool = {
   ],
 };
 
-/* ===== TOOL CREATE LETTER ===== */
-
-const createLetterTool = {
-  functionDeclarations: [
-    {
-      name: "create_letter",
-
-      description:
-        "Menyimpan draft surat mahasiswa ke database SETELAH pengguna memberikan konfirmasi. Tool ini tidak boleh digunakan sebelum pengguna menyetujui preview surat.",
-
-      parameters: {
-        type: "OBJECT",
-
-        properties: {
-          nim: {
-            type: "STRING",
-            description:
-              "NIM mahasiswa yang membuat surat.",
-          },
-
-          jenis_surat: {
-            type: "STRING",
-            description:
-              "Jenis surat yang ingin dibuat.",
-          },
-
-          alasan: {
-            type: "STRING",
-            description:
-              "Alasan surat berdasarkan informasi yang diberikan pengguna.",
-          },
-
-          isi_surat: {
-            type: "STRING",
-            description:
-              "Isi surat yang sudah ditampilkan kepada pengguna dalam preview.",
-          },
-
-          konfirmasi: {
-            type: "BOOLEAN",
-            description:
-              "Harus bernilai true hanya jika pengguna sudah secara jelas mengonfirmasi untuk menyimpan draft.",
-          },
-        },
-
-        required: [
-          "nim",
-          "jenis_surat",
-          "alasan",
-          "isi_surat",
-          "konfirmasi",
-        ],
-      },
-    },
-  ],
-};
-
   /* ===== TOOL GET STUDENT INFO ===== */
 
 const getStudentInfoTool = {
@@ -287,9 +166,7 @@ async function generateWithRetry(
   message,
   messages = [],
   nim = null,
-  maxRetries = 3,
-  confirmed = false,
-  pendingLetter = null
+  maxRetries = 3
 ) {
 
 
@@ -302,257 +179,6 @@ async function generateWithRetry(
         `Gemini attempt ${attempt + 1}/${maxRetries + 1}`
       );
 
-          /* ===== KONFIRMASI SIMPAN DRAFT SURAT ===== */
-
-    if (confirmed === true && pendingLetter) {
-
-      console.log(
-        "User mengonfirmasi penyimpanan draft surat."
-      );
-
-      const {
-        nim,
-        jenis_surat,
-        alasan,
-        isi_surat,
-      } = pendingLetter;
-       
-      console.log("PENDING LETTER SAAT KONFIRMASI:", pendingLetter);
-
-      /* ===== CARI DATA MAHASISWA ===== */
-
-      const studentResult =
-        await pool.query(
-          `
-          SELECT
-            students.id,
-            students.nim,
-            students.nama,
-            students.prodi,
-            students.semester,
-            students.dosen_wali_id,
-            lecturers.nama AS dosen_wali
-          FROM students
-          LEFT JOIN lecturers
-            ON students.dosen_wali_id = lecturers.id
-          WHERE students.nim = $1
-          LIMIT 1;
-          `,
-          [nim]
-        );
-
-
-      /* ===== MAHASISWA TIDAK DITEMUKAN ===== */
-
-      if (studentResult.rows.length === 0) {
-
-        return {
-          text:
-            "Maaf, mahasiswa dengan NIM tersebut tidak ditemukan.",
-        };
-
-      }
-
-
-      const student =
-        studentResult.rows[0];
-
-
-      /* ===== SIMPAN DRAFT SURAT ===== */
-
-      const letterResult =
-        await pool.query(
-          `
-          INSERT INTO letter_requests (
-            student_id,
-            dosen_wali_id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-            status
-          )
-          VALUES ($1, $2, $3, $4, $5, 'draft')
-          RETURNING
-            id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-            status,
-            created_at;
-          `,
-          [
-            student.id,
-            student.dosen_wali_id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-          ]
-        );
-
-
-      /* ===== HASIL PENYIMPANAN ===== */
-
-      const surat =
-        letterResult.rows[0];
-
-
-      return {
-        text: `
-Draft surat berhasil disimpan.
-
-**Jenis Surat:** ${surat.jenis_surat}
-
-**Alasan:** ${surat.alasan}
-
-**NIM:** ${student.nim}
-
-**Nama:** ${student.nama}
-
-**Program Studi:** ${student.prodi}
-
-**Semester:** ${student.semester}
-
-**Dosen Wali:** ${student.dosen_wali}
-
-**Status:** DRAFT
-
-Draft surat sudah tersimpan di database.
-Surat belum dikirim dan belum disetujui.
-        `.trim(),
-
-        preview: false,
-
-        pendingLetter: null,
-      };
-    }
-
-
-    /* ===== CEK PERMINTAAN AWAL SURAT ===== */
-
-const isLetterRequest =
-  /surat/i.test(message);
-
-const isLetterReason =
-  !isLetterRequest &&
-  /beasiswa|surat aktif|keperluan surat|pengajuan surat|terlambat.*krs|telat.*krs/i.test(
-    message
-  );
-
-  const previousLetterRequest = messages.some(
-  (msg) =>
-    msg.role === "user" &&
-    /surat/i.test(msg.text || "")
-);
-
-const shouldCreateLetterDraft =
-  isLetterReason &&
-  previousLetterRequest &&
-  confirmed !== true &&
-  !pendingLetter;
-
-if (
-  isLetterRequest &&
-  confirmed !== true &&
-  !pendingLetter
-) {
-  return {
-    text:
-      "Baik, saya bisa membantu membuat surat tersebut. Apa alasan atau keperluan surat yang Anda butuhkan?",
-    preview: false,
-    pendingLetter: null,
-  };
-}
-
-    /* ===== LANJUTAN WORKFLOW SURAT ===== */
-
-        console.log("WORKFLOW SURAT:", {
-      isLetterReason,
-      previousLetterRequest,
-      shouldCreateLetterDraft,
-      message,
-      messages,
-    });
-
-if (shouldCreateLetterDraft) {
-  const draftReason = message.trim();
-
-  console.log("NIM UNTUK SURAT:", nim);
-
-  const studentResult = await pool.query(
-  `
-  SELECT
-    students.nim,
-    students.nama,
-    students.prodi,
-    students.semester,
-    students.dosen_wali_id,
-    lecturers.nama AS dosen_wali
-  FROM students
-  LEFT JOIN lecturers
-    ON students.dosen_wali_id = lecturers.id
-  WHERE students.nim = $1
-  LIMIT 1;
-  `,
-  [nim]
-);
-
-
-
-      const student = studentResult.rows[0];
-
-      console.log("DATA MAHASISWA SURAT:", student);
-
-      if (!student) {
-        return {
-          text: "Maaf, data mahasiswa tidak ditemukan.",
-          preview: false,
-          pendingLetter: null,
-        };
-      }
-
-      const jenisSurat = "Surat Permohonan Keterlambatan Pengisian KRS";
-
-      const isiSurat = `
-      Dengan hormat,
-
-      Saya yang bertanda tangan di bawah ini:
-
-      NIM: ${student.nim}
-      Nama: ${student.nama}
-      Program Studi: ${student.prodi}
-      Semester: ${student.semester}
-
-      dengan ini mengajukan permohonan terkait keterlambatan melakukan pengisian KRS.
-
-      Demikian permohonan ini saya sampaikan. Atas perhatian dan pertimbangannya, saya ucapkan terima kasih.
-
-      Hormat saya,
-      ${student.nama}
-      `.trim();
-
-            return {
-        text: `Berikut draft surat berdasarkan alasan yang kamu berikan:
-
-      **Jenis Surat:** ${jenisSurat}
-
-      **Alasan:**
-      "${draftReason}"
-
-      **Isi Surat:**
-
-      ${isiSurat}
-
-      Silakan periksa draft tersebut. Jika sudah sesuai, kamu bisa mengonfirmasi untuk menyimpannya.`,
-        preview: true,
-        pendingLetter: {
-          nim: student.nim,
-          jenis_surat: jenisSurat,
-          alasan: draftReason,
-          isi_surat: isiSurat,
-        },
-      };
-    }
-
      
       /* ===== REQUEST AWAL KE GEMINI ===== */
 
@@ -561,115 +187,43 @@ if (shouldCreateLetterDraft) {
 
         config: {
           systemInstruction: `
-Kamu adalah Campus Guide Copilot, asisten AI untuk membantu mahasiswa di lingkungan kampus.
+Kamu adalah NAVIPUS, asisten AI kampus yang fokus pada navigasi dan jadwal.
 
 KONTEKS MAHASISWA AKTIF:
 - NIM mahasiswa aktif: ${nim || "belum diketahui"}
-- NIM ini adalah identitas mahasiswa yang sedang menggunakan aplikasi.
-- Jika NIM mahasiswa aktif tersedia, JANGAN meminta mahasiswa menyebutkan NIM lagi.
-- Gunakan langsung NIM mahasiswa aktif saat membutuhkan data mahasiswa.
+- Gunakan NIM aktif saat membutuhkan data mahasiswa.
+- Jangan meminta mahasiswa menyebutkan NIM jika NIM aktif sudah tersedia.
 
-ATURAN WORKFLOW SURAT:
-- Jika mahasiswa meminta membuat surat, jangan memanggil get_student_info atau get_advisor berulang kali.
-- Gunakan NIM mahasiswa aktif untuk kebutuhan surat.
-- Untuk permintaan surat, kumpulkan informasi yang diperlukan lalu gunakan tool create_letter.
-
-
-Fokus utama kamu hanya pada 3 area berikut:
-
-1. AKADEMIK
-- KRS
-- Dosen wali
-- Jadwal kuliah
-- Prosedur akademik
-- Informasi akademik mahasiswa
-
-2. NAVIGASI KAMPUS
-- Gedung
-- Ruangan
-- Laboratorium
-- Perpustakaan
-- Fasilitas kampus
-- Lokasi dan arah menuju tempat di kampus
-- Gunakan data 'deskripsi_lokasi' untuk melanjutkan keberadaan gedung atau lokasi.
-- JANGAN PERNAH menampilkan angka kordinat, latitude, atau longitude, atau longitude dalam balasanmu.
-
-3. LAYANAN MAHASISWA      
-- Layanan administrasi mahasiswa
-- Surat dan dokumen mahasiswa
-- Lokasi layanan
-- Jam pelayanan
-- Prosedur layanan
+FOKUS UTAMA:
+1. Navigasi gedung, ruangan, lokasi, lantai, dan status ruangan.
+2. Jadwal mata kuliah berdasarkan hari.
+3. Informasi dosen wali dan profil mahasiswa dasar.
 
 ATURAN:
-
 - Jawab dengan bahasa Indonesia yang jelas dan ramah.
-- Jangan mengarang informasi spesifik tentang kampus.
 - Gunakan hasil tool sebagai sumber informasi.
-- Jika informasi tidak tersedia, katakan bahwa informasi tersebut belum tersedia.
-- Jika pertanyaan tidak berkaitan dengan 3 area utama tersebut, jelaskan bahwa fokus kamu adalah membantu urusan akademik, navigasi kampus, dan layanan mahasiswa.
+- Jangan menampilkan koordinat latitude atau longitude.
+- Jangan mengarang gedung, ruangan, jadwal, atau status.
+- Jika data tidak tersedia, katakan bahwa data belum tersedia.
+- Jangan menjawab permintaan yang berkaitan dengan KRS, surat, atau layanan administrasi.
+- Jelaskan bahwa fokus NAVIPUS adalah navigasi, jadwal, dan status ruangan.
 
-INFORMASI MAHASISWA:
-
-- Jika membutuhkan informasi mahasiswa berdasarkan NIM, gunakan tool get_student_info.
-- Jika membutuhkan status KRS mahasiswa berdasarkan NIM, gunakan tool check_krs_status.
-- Jika membutuhkan informasi dosen wali mahasiswa berdasarkan NIM, gunakan tool get_advisor.
-- Jika membutuhkan informasi jadwal berdasarkan hari, gunakan tool get_schedule.
-- Jika membutuhkan status penggunaan ruangan berdasarkan hari dan jam, gunakan tool get_room_status.
-
-NAVIGASI:
-
-- Jika membutuhkan informasi gedung atau lokasi umum kampus, gunakan tool find_location.
-- Jika membutuhkan informasi ruangan atau laboratorium, gunakan tool find_room.
-- Jika membutuhkan informasi layanan mahasiswa, gunakan tool find_service.
-
-PEMBUATAN DRAFT SURAT:
-
-- Jika mahasiswa baru meminta membuat surat tetapi informasi alasan surat belum diberikan, jangan panggil get_student_info, get_advisor, atau create_letter.
-- Tanyakan terlebih dahulu alasan atau keperluan surat kepada mahasiswa.
-- Setelah alasan surat diberikan, gunakan NIM mahasiswa aktif untuk proses surat.
-- Jangan memanggil get_student_info atau get_advisor berulang kali.
-- Setelah informasi yang diperlukan tersedia, gunakan create_letter sesuai aturan konfirmasi.
-
-ATURAN ISI SURAT:
-
-- Alasan surat harus berdasarkan informasi yang diberikan pengguna.
-- Jangan menambahkan alasan teknis, pribadi, keluarga, kesehatan, atau alasan lainnya yang tidak diberikan pengguna.
-- Jika pengguna hanya mengatakan "telat KRS", gunakan alasan sederhana seperti "Terlambat melakukan pengisian KRS".
-- Jangan mengarang informasi mahasiswa.
-- Jangan mengarang nama dosen wali.
-- Gunakan hasil tool sebagai sumber data.
-- Draft surat harus ditampilkan terlebih dahulu sebelum disimpan.
-- Jangan pernah menggunakan frasa seperti "karena kendala tertentu", "karena suatu kendala", "karena kesibukan", "karena masalah teknis", atau alasan lain yang tidak disebutkan pengguna.
-- Jika pengguna hanya mengatakan "telat KRS", alasan harus tetap sederhana: "Terlambat melakukan pengisian KRS".
-- Isi surat tidak boleh membuat penyebab keterlambatan yang tidak diberikan pengguna.
-
-INFORMASI SURAT:
-
-- NIM harus berasal dari mahasiswa atau hasil tool.
-- Nama mahasiswa, program studi, semester, dan dosen wali harus berasal dari database.
-- Jenis surat harus berdasarkan konteks permintaan mahasiswa.
-- Alasan surat HARUS berdasarkan informasi yang diberikan mahasiswa.
-- Jangan menambahkan alasan, penyebab, kondisi pribadi, kendala teknis, masalah keluarga, masalah kesehatan, atau keadaan lain yang tidak disebutkan mahasiswa.
-- Jika mahasiswa hanya mengatakan "telat KRS", gunakan alasan yang sederhana seperti "Terlambat melakukan pengisian KRS".
-- Jangan mengubah "telat KRS" menjadi alasan yang lebih spesifik.
-- Isi surat boleh dibuat berdasarkan fakta yang diberikan mahasiswa dan data mahasiswa dari database.
-- Isi surat TIDAK BOLEH menambahkan penyebab atau keadaan pribadi yang tidak diberikan mahasiswa.
-- Jika informasi yang diperlukan untuk membuat surat belum cukup, jangan mengarang informasi tersebut.
-- Tool create_letter hanya membuat draft surat dan tidak mengirim surat.
-- Gunakan hasil create_letter sebagai sumber informasi utama untuk menjelaskan hasil kepada mahasiswa.
+Gunakan tool yang sesuai:
+- get_student_info untuk profil mahasiswa.
+- get_advisor untuk dosen wali.
+- get_schedule untuk jadwal berdasarkan hari.
+- get_room_status untuk status penggunaan ruangan.
+- find_location untuk gedung atau lokasi kampus.
+- find_room untuk ruangan atau laboratorium.
 `,
 
           tools: [
             findLocationTool,
-            findServiceTool,
             findRoomTool,
-            checkKrsStatusTool,
             getAdvisorTool,
             getStudentInfoTool,
             getScheduleTool,
             getRoomStatusTool,
-            createLetterTool,
           ],
         },
 
@@ -694,6 +248,7 @@ INFORMASI SURAT:
 
       const toolHistory = [];
       const toolResultsHistory = [];
+      const executedToolCalls = new Set();
 
       for (let toolStep = 0; toolStep < 10; toolStep++) {
 
@@ -728,6 +283,42 @@ INFORMASI SURAT:
               );
 
               toolHistory.push(functionCall.name);
+
+              const toolCallKey = `${functionCall.name}:${JSON.stringify(functionCall.args || {})}`;
+
+              if (executedToolCalls.has(toolCallKey)) {
+                console.log(
+                  "Tool duplikat dihentikan:",
+                  toolCallKey
+                );
+
+                const previousResult =
+                  toolResultsHistory.find(
+                    (item) => item.tool === functionCall.name
+                  )?.result;
+
+                if (functionCall.name === "get_room_status" && previousResult) {
+                  if (previousResult.status === "digunakan") {
+                    return {
+                      text: `Ruangan ${previousResult.ruangan.nama} sedang digunakan untuk ${previousResult.jadwal.nama_kegiatan} pada pukul ${previousResult.jadwal.mulai}-${previousResult.jadwal.selesai}.`,
+                    };
+                  }
+
+                  if (previousResult.status === "kosong") {
+                    return {
+                      text: `Ruangan ${previousResult.ruangan.nama} saat ini kosong atau tersedia.`,
+                    };
+                  }
+                }
+
+                return {
+                  text: previousResult
+                    ? "Informasi sudah berhasil diperoleh dari database. Silakan cek hasil yang tersedia pada aplikasi."
+                    : "Maaf, hasil pengecekan ruangan sudah diperoleh tetapi belum dapat diringkas.",
+                };
+              }
+
+              executedToolCalls.add(toolCallKey);
 
               if (toolHistory.length >= 3) {
         const lastThreeTools = toolHistory.slice(-3);
@@ -853,53 +444,6 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
 
 
         /* ================================================== */
-        /* ===== TOOL FIND SERVICE ========================== */
-        /* ================================================== */
-
-        else if (functionCall.name === "find_service") {
-
-          const nama =
-            functionCall.args?.nama;
-
-          const result = await pool.query(
-            `
-            SELECT
-              id,
-              nama,
-              kategori,
-              deskripsi,
-              persyaratan,
-              lokasi,
-              jam_layanan,
-              estimasi_proses
-            FROM services
-            WHERE nama ILIKE $1
-            ORDER BY id
-            LIMIT 1;
-            `,
-            [`%${nama}%`]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message: "Layanan tidak ditemukan.",
-            };
-
-          }
-        }
-
-
-        /* ================================================== */
         /* ===== TOOL FIND ROOM ============================= */
         /* ================================================== */
 
@@ -938,50 +482,6 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
             toolResult = {
               success: false,
               message: "Ruangan tidak ditemukan.",
-            };
-
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL CHECK KRS STATUS ====================== */
-        /* ================================================== */
-
-        else if (functionCall.name === "check_krs_status") {
-
-          const nim =
-            functionCall.args?.nim;
-
-          const result = await pool.query(
-            `
-            SELECT
-              students.nim,
-              students.nama,
-              krs.status AS status_krs
-            FROM students
-            JOIN krs
-              ON students.id = krs.student_id
-            WHERE students.nim = $1
-            LIMIT 1;
-            `,
-            [nim]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message:
-                "Data KRS mahasiswa tidak ditemukan.",
             };
 
           }
@@ -1221,167 +721,6 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
         }
 
 
-      /* ================================================== */
-/* ===== TOOL CREATE LETTER ========================= */
-/* ================================================== */
-
-else if (functionCall.name === "create_letter") {
-
-  const nim =
-    functionCall.args?.nim;
-
-  const jenis_surat =
-    functionCall.args?.jenis_surat;
-
-  const alasan =
-    functionCall.args?.alasan;
-
-  const isi_surat =
-    functionCall.args?.isi_surat;
-
-  const konfirmasi =
-    functionCall.args?.konfirmasi;
-
-
-  /* ===== CEK KONFIRMASI ===== */
-
-  if (konfirmasi !== true || confirmed !== true) {
-
-    /* ===== BELUM ADA KONFIRMASI ===== */
-
-    console.log(
-      "Create letter ditolak karena belum ada konfirmasi."
-    );
-
-    return {
-      text: `
-Saya sudah menyiapkan draft surat berikut:
-
-**Jenis Surat:** ${jenis_surat}
-
-**Alasan:** ${alasan}
-
-**NIM:** ${nim}
-
-**Isi Surat:**
-
-${isi_surat}
-
-Draft surat ini **belum disimpan ke database**.
-
-Apakah Anda ingin menyimpan draft surat ini?
-      `.trim(),
-
-      preview: true,
-
-      pendingLetter: {
-        nim,
-        jenis_surat,
-        alasan,
-        isi_surat,
-      },
-    };
-
-  } else {
-
-    /* ===== CARI DATA MAHASISWA ===== */
-
-    const studentResult =
-      await pool.query(
-        `
-        SELECT
-          students.id,
-          students.nim,
-          students.nama,
-          students.prodi,
-          students.semester,
-          students.dosen_wali_id,
-          lecturers.nama AS dosen_wali
-        FROM students
-        LEFT JOIN lecturers
-          ON students.dosen_wali_id = lecturers.id
-        WHERE students.nim = $1
-        LIMIT 1;
-        `,
-        [nim]
-      );
-
-
-    /* ===== MAHASISWA TIDAK DITEMUKAN ===== */
-
-    if (studentResult.rows.length === 0) {
-
-      toolResult = {
-        success: false,
-        message:
-          "Mahasiswa dengan NIM tersebut tidak ditemukan.",
-      };
-
-    } else {
-
-      const student =
-        studentResult.rows[0];
-
-
-      /* ===== SIMPAN DRAFT SURAT ===== */
-
-      const letterResult =
-        await pool.query(
-          `
-          INSERT INTO letter_requests (
-            student_id,
-            dosen_wali_id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-            status
-          )
-          VALUES ($1, $2, $3, $4, $5, 'draft')
-          RETURNING
-            id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-            status,
-            created_at;
-          `,
-          [
-            student.id,
-            student.dosen_wali_id,
-            jenis_surat,
-            alasan,
-            isi_surat,
-          ]
-        );
-
-
-      toolResult = {
-
-        success: true,
-
-        message:
-          "Draft surat berhasil dibuat.",
-
-        data: {
-
-          surat:
-            letterResult.rows[0],
-
-          mahasiswa: {
-            nim: student.nim,
-            nama: student.nama,
-            prodi: student.prodi,
-            semester: student.semester,
-          },
-
-          dosen_wali:
-            student.dosen_wali,
-        },
-      };
-    }
-  }
-}
-
         /* ================================================== */
         /* ===== TOOL TIDAK DIKENAL ========================= */
         /* ================================================== */
@@ -1416,46 +755,15 @@ Apakah Anda ingin menyimpan draft surat ini?
 
           config: {
             systemInstruction: `
-Kamu adalah Campus Guide Copilot.
+Kamu adalah NAVIPUS.
 
 Gunakan hasil tool sebagai sumber informasi utama.
-
-Jangan mengarang informasi yang tidak diberikan oleh tool.
-
-Jika tujuan mahasiswa masih membutuhkan tool lain,
-gunakan tool yang sesuai.
-
-Jika semua informasi sudah cukup,
-berikan jawaban akhir kepada mahasiswa.
-
-Untuk pembuatan surat:
-- Jelaskan bahwa draft surat sudah dibuat.
-- Tampilkan jenis surat.
-- Tampilkan alasan.
-- Tampilkan isi surat.
-- Tampilkan nama mahasiswa.
-- Tampilkan NIM.
-- Tampilkan program studi.
-- Tampilkan semester.
-- Tampilkan dosen wali.
-- Jelaskan bahwa status surat adalah DRAFT.
-- Jangan mengatakan surat sudah dikirim.
-- Jangan mengatakan surat sudah disetujui.
-
+Jangan mengarang gedung, ruangan, jadwal, status, atau data mahasiswa.
+Berikan jawaban akhir kepada mahasiswa sekarang.
+Jangan memanggil atau menawarkan pemanggilan tool lagi.
 Jawab dengan bahasa Indonesia yang jelas dan ramah.
+Jangan menjawab permintaan KRS, surat, atau layanan administrasi.
 `,
-
-            tools: [
-              findLocationTool,
-              findServiceTool,
-              findRoomTool,
-              checkKrsStatusTool,
-              getAdvisorTool,
-              getStudentInfoTool,
-              getScheduleTool,
-              getRoomStatusTool,
-              createLetterTool,
-            ],
           },
 
           contents: [
@@ -1504,16 +812,8 @@ Jawab dengan bahasa Indonesia yang jelas dan ramah.
             ],
         });
 
+        return response;
       }
-
-
-      /* ===== BATAS MAKSIMAL TOOL STEP ===== */
-
-      console.log(
-        "Gemini mencapai batas maksimal tool step."
-      );
-
-      return response;
 
     } catch (error) {
 
@@ -1568,28 +868,17 @@ export async function POST(request) {
     
     const nim = body.nim || null;
 
-    const confirmed =
-      body.confirmed === true;
-
-    const pendingLetter =
-      body.pendingLetter || null;
-
-
     const response = await generateWithRetry(
   message,
   messages,
   nim,
-  3,
-  confirmed,
-  pendingLetter
+  3
 );
 
 
     return Response.json({
       reply: response.text,
-      preview: response.preview || false,
-      pendingLetter:
-        response.pendingLetter || null,
+      preview: false,
     });
 
 

@@ -435,32 +435,6 @@ export default function AkademikPage() {
           )}
         </section>
 
-        {/* ===== PROSEDUR AKADEMIK ===== */}
-        <section
-          className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
-            isDark
-              ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
-              : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
-          }`}
-        >
-          <h2
-            className={`text-xl font-bold ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
-          >
-            📖 Prosedur Akademik
-          </h2>
-
-          <p
-            className={`mt-3 text-sm leading-relaxed ${
-              isDark ? "text-slate-300" : "text-slate-600"
-            }`}
-          >
-            NAVIPUS (Campus Guide Copilot) dapat membantu menjelaskan jadwal
-            kuliah, dosen wali, pembuatan draft surat akademik, dan prosedur
-            akademik lainnya langsung melalui asisten AI di halaman beranda.
-          </p>
-        </section>
       </div>
     </main>
   );

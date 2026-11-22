@@ -21,11 +21,8 @@ export async function GET() {
         students.nama,
         students.prodi,
         students.semester,
-        COALESCE(krs.status, 'Belum ada data KRS') AS status_krs,
         COALESCE(lecturers.nama, 'Belum ditentukan') AS dosen_wali
       FROM students
-      LEFT JOIN krs
-        ON students.id = krs.student_id
       LEFT JOIN lecturers
         ON students.dosen_wali_id = lecturers.id
       WHERE students.id = $1
