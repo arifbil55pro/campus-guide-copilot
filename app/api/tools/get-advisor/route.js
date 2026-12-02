@@ -1,29 +1,28 @@
 /* ===== TOOL GET ADVISOR ===== */
 
 import pool from "@/lib/db";
+import { getSessionStudentId } from "@/lib/auth";
 
 export async function GET(request) {
   try {
-    /* ===== AMBIL NIM ===== */
+    const studentId = await getSessionStudentId();
 
-    const { searchParams } = new URL(request.url);
-    const nim = searchParams.get("nim");
-
-    /* ===== VALIDASI NIM ===== */
-
-    if (!nim) {
+    if (!studentId) {
       return Response.json(
         {
           success: false,
-          message: "NIM harus diisi.",
+          message: "Belum login. Silakan login terlebih dahulu.",
         },
-        {
-          status: 400,
-        }
+        { status: 401 }
       );
     }
 
-    /* ===== CEK DATA DOSEN WALI ===== */
+    /* ===== AMBIL NIM OPSIONAL ===== */
+
+    const { searchParams } = new URL(request.url);
+    const requestedNim = searchParams.get("nim");
+
+    /* ===== CEK DATA DOSEN WALI BERDASARKAN SESI ===== */
 
     const result = await pool.query(
       `
@@ -34,10 +33,10 @@ export async function GET(request) {
       FROM students
       JOIN lecturers
         ON students.dosen_wali_id = lecturers.id
-      WHERE students.nim = $1
+      WHERE students.id = $1
       LIMIT 1;
       `,
-      [nim]
+      [studentId]
     );
 
     /* ===== DATA TIDAK DITEMUKAN ===== */
@@ -47,6 +46,16 @@ export async function GET(request) {
         success: false,
         message: "Data dosen wali mahasiswa tidak ditemukan.",
       });
+    }
+
+    if (requestedNim && requestedNim !== result.rows[0].nim) {
+      return Response.json(
+        {
+          success: false,
+          message: "Akses ditolak. Anda hanya dapat melihat dosen wali milik sendiri.",
+        },
+        { status: 403 }
+      );
     }
 
     /* ===== KEMBALIKAN DATA ===== */

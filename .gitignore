@@ -32,6 +32,14 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!iot-yolo/.env.example
+
+# python / yolo
+*.pt
+.venv/
+venv/
+__pycache__/
+iot-yolo/.cache/
 
 # vercel
 .vercel

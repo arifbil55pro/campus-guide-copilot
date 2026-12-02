@@ -83,7 +83,7 @@ export default function NavigasiPage() {
     };
 
     fetchRoomStatuses();
-    const interval = setInterval(fetchRoomStatuses, 60000);
+    const interval = setInterval(fetchRoomStatuses, 5000);
     return () => clearInterval(interval);
   }, []);
 
@@ -107,7 +107,7 @@ export default function NavigasiPage() {
 
     const interval = setInterval(() => {
       fetchRoomStatus();
-    }, 60000);
+    }, 5000);
 
     return () => clearInterval(interval);
   }, [selectedRoom]);
@@ -363,21 +363,39 @@ export default function NavigasiPage() {
                           🏢 {room.nama_gedung} • Lantai {room.lantai}
                         </p>
                         {roomStatuses[room.id] && (
-                          <p
-                            className={`mt-2 text-xs font-bold ${
-                              roomStatuses[room.id].status === "digunakan"
-                                ? isDark
-                                  ? "text-red-300"
-                                  : "text-red-700"
-                                : isDark
-                                  ? "text-emerald-300"
-                                  : "text-emerald-700"
-                            }`}
-                          >
-                            {roomStatuses[room.id].status === "digunakan"
-                              ? `Sedang digunakan • ${roomStatuses[room.id].kegiatan}`
-                              : "Tersedia"}
-                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <p
+                              className={`text-xs font-bold ${
+                                roomStatuses[room.id].status === "digunakan"
+                                  ? isDark
+                                    ? "text-red-300"
+                                    : "text-red-700"
+                                  : isDark
+                                    ? "text-emerald-300"
+                                    : "text-emerald-700"
+                              }`}
+                            >
+                              {roomStatuses[room.id].camera_live
+                                ? roomStatuses[room.id].status === "digunakan"
+                                  ? `Sedang digunakan • ${roomStatuses[room.id].people_count} orang di ruangan`
+                                  : "Tersedia • 0 orang di ruangan"
+                                : roomStatuses[room.id].status === "digunakan"
+                                  ? `Sedang digunakan • ${roomStatuses[room.id].kegiatan}`
+                                  : "Tersedia"}
+                            </p>
+                            {roomStatuses[room.id].camera_live && (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  isDark
+                                    ? "border-sky-400/30 bg-sky-500/15 text-sky-300"
+                                    : "border-sky-500/30 bg-sky-100 text-sky-800"
+                                }`}
+                              >
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
+                                Live AI Camera
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
 
@@ -478,13 +496,27 @@ export default function NavigasiPage() {
                     : "border-slate-200/80 bg-slate-50/80"
                 }`}
               >
-                <h3
-                  className={`text-sm font-bold ${
-                    isDark ? "text-slate-200" : "text-slate-900"
-                  }`}
-                >
-                  Status Ruangan
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3
+                    className={`text-sm font-bold ${
+                      isDark ? "text-slate-200" : "text-slate-900"
+                    }`}
+                  >
+                    Status Ruangan
+                  </h3>
+                  {roomStatus?.camera_live && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        isDark
+                          ? "border-sky-400/30 bg-sky-500/15 text-sky-300"
+                          : "border-sky-500/30 bg-sky-100 text-sky-800"
+                      }`}
+                    >
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
+                      📷 Live AI Camera Aktif
+                    </span>
+                  )}
+                </div>
 
                 {roomStatus ? (
                   <div className="mt-3">
@@ -497,10 +529,19 @@ export default function NavigasiPage() {
                         }`}
                       >
                         <p className="font-semibold">🔴 Sedang digunakan</p>
-                        <p className="mt-1 text-sm">{roomStatus.kegiatan}</p>
-                        <p className="mt-1 text-sm">
-                          {roomStatus.mulai} - {roomStatus.selesai}
-                        </p>
+                        {roomStatus.camera_live && (
+                          <p className="mt-1 text-sm font-semibold">
+                            👥 Terdeteksi {roomStatus.people_count} orang di dalam ruangan
+                          </p>
+                        )}
+                        {roomStatus.kegiatan && (
+                          <p className="mt-1 text-sm">{roomStatus.kegiatan}</p>
+                        )}
+                        {roomStatus.mulai && roomStatus.selesai && (
+                          <p className="mt-1 text-sm">
+                            {roomStatus.mulai} - {roomStatus.selesai}
+                          </p>
+                        )}
                         {roomStatus.jadwal_berikutnya && (
                           <p className="mt-2 text-xs">
                             Berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
@@ -519,7 +560,9 @@ export default function NavigasiPage() {
                       >
                         <p className="font-semibold">🟢 Tersedia</p>
                         <p className="mt-1 text-sm">
-                          Tidak ada kegiatan yang sedang berlangsung.
+                          {roomStatus.camera_live
+                            ? "Pantauan kamera AI menunjukkan ruangan sedang kosong (0 orang)."
+                            : "Tidak ada kegiatan yang sedang berlangsung."}
                         </p>
                         {roomStatus.jadwal_berikutnya && (
                           <p className="mt-2 text-xs">

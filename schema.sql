@@ -1,19 +1,5 @@
 -- Skema Database Campus Guide Copilot (Updated)
 
-CREATE TABLE attendance (
-  id INTEGER PRIMARY KEY,
-  student_id INTEGER NOT NULL,
-  rfid_card_id INTEGER NOT NULL,
-  attendance_date DATE NOT NULL,
-  attendance_time TIME WITHOUT TIME ZONE NOT NULL,
-  status CHARACTER VARYING(20) NOT NULL,
-  method CHARACTER VARYING(20) NOT NULL,
-  device_name CHARACTER VARYING(64),
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  FOREIGN KEY (student_id) REFERENCES students(id),
-  FOREIGN KEY (rfid_card_id) REFERENCES rfid_cards(id)
-);
-
 CREATE TABLE buildings (
   id INTEGER PRIMARY KEY,
   nama CHARACTER VARYING(255) NOT NULL
@@ -33,14 +19,14 @@ CREATE TABLE locations (
   deskripsi_lokasi CHARACTER VARYING(255)
 );
 
-CREATE TABLE rfid_cards (
-  id INTEGER PRIMARY KEY,
-  student_id INTEGER NOT NULL,
-  card_uid CHARACTER VARYING(64) NOT NULL,
-  is_active BOOLEAN NOT NULL,
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+CREATE TABLE room_occupancy (
+  room_id INTEGER PRIMARY KEY,
+  people_count INTEGER NOT NULL,
+  is_occupied BOOLEAN NOT NULL,
+  is_camera_active BOOLEAN NOT NULL,
+  device_name CHARACTER VARYING(64),
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  FOREIGN KEY (student_id) REFERENCES students(id)
+  FOREIGN KEY (room_id) REFERENCES rooms(id)
 );
 
 CREATE TABLE rooms (

@@ -8,8 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "set-pin": "node scripts/set-student-pin.mjs",
-    "setup-rfid": "node scripts/setup-rfid-schema.mjs",
-    "register-rfid": "node scripts/register-rfid-card.mjs",
+    "setup-occupancy": "node scripts/setup-occupancy-schema.mjs",
     "seed-schedules": "node scripts/seed-schedules.mjs"
   },
   "dependencies": {

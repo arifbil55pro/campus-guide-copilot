@@ -122,7 +122,6 @@ export default function Home() {
 
       const data = await response.json();
 
-
       const botMessage = {
         role: "assistant",
         text: data.reply || "Maaf, tidak ada respon dari server.",
@@ -616,7 +615,6 @@ export default function Home() {
                 </p>
               </div>
             </Link>
-
           </div>
         </section>
       </div>

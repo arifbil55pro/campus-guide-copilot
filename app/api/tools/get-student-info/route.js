@@ -2,27 +2,29 @@
 
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { getSessionStudentId } from "@/lib/auth";
 
 
 /* ===== GET STUDENT INFO ===== */
 
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const nim = searchParams.get("nim");
+    const studentId = await getSessionStudentId();
 
-    // NIM wajib diberikan
-    if (!nim) {
+    if (!studentId) {
       return NextResponse.json(
         {
           success: false,
-          error: "NIM wajib diberikan",
+          error: "Belum login. Silakan login terlebih dahulu.",
         },
-        { status: 400 }
+        { status: 401 }
       );
     }
 
-    // Cari mahasiswa berdasarkan NIM
+    const { searchParams } = new URL(request.url);
+    const requestedNim = searchParams.get("nim");
+
+    // Cari mahasiswa berdasarkan sesi login
     const result = await pool.query(
       `
       SELECT
@@ -35,9 +37,10 @@ export async function GET(request) {
       FROM students s
       LEFT JOIN lecturers l
         ON s.dosen_wali_id = l.id
-      WHERE s.nim = $1
+      WHERE s.id = $1
+      LIMIT 1
       `,
-      [nim]
+      [studentId]
     );
 
     // Mahasiswa tidak ditemukan
@@ -45,9 +48,19 @@ export async function GET(request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Mahasiswa dengan NIM tersebut tidak ditemukan",
+          error: "Data mahasiswa tidak ditemukan",
         },
         { status: 404 }
+      );
+    }
+
+    if (requestedNim && requestedNim !== result.rows[0].nim) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Akses ditolak. Anda hanya dapat melihat data milik sendiri.",
+        },
+        { status: 403 }
       );
     }
 

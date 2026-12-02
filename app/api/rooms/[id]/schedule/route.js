@@ -6,6 +6,13 @@ export async function GET(request, { params }) {
   try {
     const { id } = await params;
 
+    if (!/^\d+$/.test(String(id))) {
+      return Response.json(
+        { message: "ID ruangan tidak valid." },
+        { status: 400 }
+      );
+    }
+
     const result = await pool.query(
       `
       SELECT

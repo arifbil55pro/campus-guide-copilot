@@ -29,9 +29,15 @@ export async function GET() {
         rooms.id,
         rooms.nama AS nama_ruangan,
         rooms.lantai,
-        buildings.nama AS nama_gedung
+        buildings.nama AS nama_gedung,
+        ro.people_count,
+        (
+          ro.is_camera_active = TRUE
+          AND ro.updated_at >= NOW() - INTERVAL '30 seconds'
+        ) AS camera_live
       FROM rooms
       JOIN buildings ON buildings.id = rooms.building_id
+      LEFT JOIN room_occupancy ro ON ro.room_id = rooms.id
       ORDER BY rooms.id;
     `);
 
@@ -64,11 +70,45 @@ export async function GET() {
           time >= String(item.mulai) && time < String(item.selesai)
       );
       const next = roomSchedules.find((item) => time < String(item.mulai));
+      const isCameraLive = room.camera_live === true;
+      const peopleCount = isCameraLive ? Number(room.people_count) || 0 : null;
+
+      if (isCameraLive) {
+        const occupied = peopleCount > 0;
+
+        return {
+          id: room.id,
+          nama_ruangan: room.nama_ruangan,
+          lantai: room.lantai,
+          nama_gedung: room.nama_gedung,
+          status: occupied ? "digunakan" : "tersedia",
+          label: occupied ? "Sedang digunakan" : "Tersedia",
+          camera_live: true,
+          people_count: peopleCount,
+          kegiatan: occupied
+            ? current?.nama_kegiatan || "Aktivitas di ruangan"
+            : null,
+          mulai: current?.mulai || null,
+          selesai: current?.selesai || null,
+          jadwal_berikutnya: next
+            ? {
+                kegiatan: next.nama_kegiatan,
+                mulai: next.mulai,
+                selesai: next.selesai,
+              }
+            : null,
+        };
+      }
 
       return {
-        ...room,
+        id: room.id,
+        nama_ruangan: room.nama_ruangan,
+        lantai: room.lantai,
+        nama_gedung: room.nama_gedung,
         status: current ? "digunakan" : "tersedia",
         label: current ? "Sedang digunakan" : "Tersedia",
+        camera_live: false,
+        people_count: null,
         kegiatan: current?.nama_kegiatan || null,
         mulai: current?.mulai || null,
         selesai: current?.selesai || null,

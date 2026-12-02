@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import pool from "@/lib/db";
+import { getSessionStudentId } from "@/lib/auth";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -103,29 +104,29 @@ const getRoomStatusTool = {
     {
       name: "get_room_status",
       description:
-        "Mengecek apakah suatu ruangan sedang digunakan atau kosong berdasarkan nama ruangan, hari, dan jam.",
+        "Mengecek apakah suatu ruangan sedang digunakan atau kosong beserta jumlah orang dari kamera AI (jika kamera aktif) atau jadwal kampus.",
       parameters: {
         type: "OBJECT",
         properties: {
           room: {
             type: "STRING",
             description:
-              "Nama ruangan atau laboratorium yang ingin dicek.",
+              "Nama ruangan atau laboratorium yang ingin dicek, misalnya Lab Linus.",
           },
 
           hari: {
             type: "STRING",
             description:
-              "Hari yang ingin dicek, misalnya Senin, Selasa, atau Rabu.",
+              "Opsional. Isi HANYA jika mahasiswa menanyakan hari tertentu (misal Senin/Rabu). Kosongkan jika menanyakan kondisi saat ini/sekarang.",
           },
 
           jam: {
             type: "STRING",
             description:
-              "Jam yang ingin dicek dengan format HH:MM, misalnya 09:00.",
+              "Opsional. Isi format HH:MM HANYA jika mahasiswa menanyakan jam tertentu. Kosongkan jika menanyakan kondisi saat ini/sekarang.",
           },
         },
-        required: ["room", "hari", "jam"],
+        required: ["room"],
       },
     },
   ],
@@ -212,7 +213,7 @@ Gunakan tool yang sesuai:
 - get_student_info untuk profil mahasiswa.
 - get_advisor untuk dosen wali.
 - get_schedule untuk jadwal berdasarkan hari.
-- get_room_status untuk status penggunaan ruangan.
+- get_room_status untuk status penggunaan ruangan maupun jumlah orang di ruangan saat ini.
 - find_location untuk gedung atau lokasi kampus.
 - find_room untuk ruangan atau laboratorium.
 `,
@@ -298,7 +299,16 @@ Gunakan tool yang sesuai:
                   )?.result;
 
                 if (functionCall.name === "get_room_status" && previousResult) {
-                  if (previousResult.status === "digunakan") {
+                  if (previousResult.camera_live) {
+                    return {
+                      text:
+                        previousResult.people_count > 0
+                          ? `Berdasarkan pantauan kamera AI secara real-time, ruangan ${previousResult.ruangan.nama} saat ini sedang digunakan dengan ${previousResult.people_count} orang terdeteksi di dalam ruangan.`
+                          : `Berdasarkan pantauan kamera AI secara real-time, ruangan ${previousResult.ruangan.nama} saat ini kosong (0 orang terdeteksi).`,
+                    };
+                  }
+
+                  if (previousResult.status === "digunakan" && previousResult.jadwal) {
                     return {
                       text: `Ruangan ${previousResult.ruangan.nama} sedang digunakan untuk ${previousResult.jadwal.nama_kegiatan} pada pukul ${previousResult.jadwal.mulai}-${previousResult.jadwal.selesai}.`,
                     };
@@ -494,8 +504,16 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
 
         else if (functionCall.name === "get_advisor") {
 
-          const nim =
+          const requestedNim =
             functionCall.args?.nim;
+
+          if (requestedNim && requestedNim !== nim) {
+            toolResult = {
+              success: false,
+              message:
+                "Akses ditolak. Anda hanya dapat melihat data dosen wali milik sendiri.",
+            };
+          } else {
 
           const result = await pool.query(
             `
@@ -529,6 +547,7 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
             };
 
           }
+          }
         }
 
 
@@ -538,8 +557,16 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
 
         else if (functionCall.name === "get_student_info") {
 
-          const nim =
+          const requestedNim =
             functionCall.args?.nim;
+
+          if (requestedNim && requestedNim !== nim) {
+            toolResult = {
+              success: false,
+              message:
+                "Akses ditolak. Anda hanya dapat melihat profil akademik milik sendiri.",
+            };
+          } else {
 
           const result = await pool.query(
             `
@@ -574,6 +601,7 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
                 "Mahasiswa dengan NIM tersebut tidak ditemukan.",
             };
 
+          }
           }
         }
 
@@ -637,23 +665,48 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
           const room =
             functionCall.args?.room;
 
-          const hari =
-            functionCall.args?.hari;
+          const nowWita = new Date();
+          const witaParts = Object.fromEntries(
+            new Intl.DateTimeFormat("id-ID", {
+              timeZone: "Asia/Makassar",
+              weekday: "long",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            })
+              .formatToParts(nowWita)
+              .map((part) => [part.type, part.value])
+          );
+          const hariSekarang = witaParts.weekday;
+          const jamSekarang = `${witaParts.hour.padStart(2, "0")}:${witaParts.minute.padStart(2, "0")}`;
 
+          const paramHari = functionCall.args?.hari;
+          const paramJam = functionCall.args?.jam;
+          const hari = paramHari || hariSekarang;
           const jam =
-            functionCall.args?.jam;
-
+            paramJam && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(paramJam)
+              ? paramJam
+              : jamSekarang;
+          const isCheckingCurrent =
+            (!paramHari || paramHari.toLowerCase() === hariSekarang.toLowerCase()) &&
+            !paramJam;
 
           const roomResult = await pool.query(
             `
             SELECT
-              id,
-              nama,
-              lantai,
-              building_id
-            FROM rooms
-            WHERE nama ILIKE $1
-            ORDER BY id
+              r.id,
+              r.nama,
+              r.lantai,
+              r.building_id,
+              ro.people_count,
+              (
+                ro.is_camera_active = TRUE
+                AND ro.updated_at >= NOW() - INTERVAL '30 seconds'
+              ) AS camera_live
+            FROM rooms r
+            LEFT JOIN room_occupancy ro ON ro.room_id = r.id
+            WHERE r.nama ILIKE $1
+            ORDER BY r.id
             LIMIT 1;
             `,
             [`%${room}%`]
@@ -669,9 +722,13 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
 
           } else {
 
-            const roomData =
-              roomResult.rows[0];
-
+            const roomRow = roomResult.rows[0];
+            const roomData = {
+              id: roomRow.id,
+              nama: roomRow.nama,
+              lantai: roomRow.lantai,
+              building_id: roomRow.building_id,
+            };
 
             const scheduleResult =
               await pool.query(
@@ -697,12 +754,23 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
                 ]
               );
 
+            if (roomRow.camera_live === true && isCheckingCurrent) {
+              const peopleCount = Number(roomRow.people_count) || 0;
 
-            if (scheduleResult.rows.length > 0) {
+              toolResult = {
+                success: true,
+                status: peopleCount > 0 ? "digunakan" : "kosong",
+                camera_live: true,
+                people_count: peopleCount,
+                ruangan: roomData,
+                jadwal: scheduleResult.rows[0] || null,
+              };
+            } else if (scheduleResult.rows.length > 0) {
 
               toolResult = {
                 success: true,
                 status: "digunakan",
+                camera_live: false,
                 ruangan: roomData,
                 jadwal: scheduleResult.rows[0],
               };
@@ -712,6 +780,7 @@ Jawab dalam bahasa Indonesia yang jelas dan ramah.
               toolResult = {
                 success: true,
                 status: "kosong",
+                camera_live: false,
                 ruangan: roomData,
                 jadwal: null,
               };
@@ -759,6 +828,8 @@ Kamu adalah NAVIPUS.
 
 Gunakan hasil tool sebagai sumber informasi utama.
 Jangan mengarang gedung, ruangan, jadwal, status, atau data mahasiswa.
+Jika hasil tool memiliki camera_live bernilai true, sampaikan status ruangan secara real-time berdasarkan pantauan kamera AI beserta jumlah orang yang terdeteksi (people_count).
+Jika camera_live bernilai false atau tidak ada, cukup jelaskan status ruangan berdasarkan jadwal perkuliahan seperti biasa tanpa menyebut kamera.
 Berikan jawaban akhir kepada mahasiswa sekarang.
 Jangan memanggil atau menawarkan pemanggilan tool lagi.
 Jawab dengan bahasa Indonesia yang jelas dan ramah.
@@ -857,16 +928,50 @@ Jangan menjawab permintaan KRS, surat, atau layanan administrasi.
 
 export async function POST(request) {
   try {
+    const studentId = await getSessionStudentId();
+
+    if (!studentId) {
+      return Response.json(
+        {
+          reply: "Sesi login tidak ditemukan. Silakan login terlebih dahulu.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const studentResult = await pool.query(
+      "SELECT nim FROM students WHERE id = $1 LIMIT 1;",
+      [studentId]
+    );
+
+    if (studentResult.rows.length === 0) {
+      return Response.json(
+        {
+          reply: "Data mahasiswa tidak ditemukan.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const nim = studentResult.rows[0].nim;
     const body = await request.json();
 
-    const message = body.message;
+    const message =
+      typeof body.message === "string" ? body.message.trim() : "";
+
+    if (!message) {
+      return Response.json(
+        {
+          reply: "Pesan tidak boleh kosong.",
+        },
+        { status: 400 }
+      );
+    }
 
     const messages =
   Array.isArray(body.messages)
     ? body.messages
     : [];
-    
-    const nim = body.nim || null;
 
     const response = await generateWithRetry(
   message,
