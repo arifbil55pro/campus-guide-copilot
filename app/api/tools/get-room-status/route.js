@@ -1,31 +1,12 @@
 /* ===== TOOL GET ROOM STATUS ===== */
 
 import pool from "@/lib/db";
-
-function getCurrentWita() {
-  const now = new Date();
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("id-ID", {
-      timeZone: "Asia/Makassar",
-      weekday: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })
-      .formatToParts(now)
-      .map((part) => [part.type, part.value])
-  );
-
-  return {
-    hari: parts.weekday,
-    jam: `${parts.hour.padStart(2, "0")}:${parts.minute.padStart(2, "0")}`,
-  };
-}
+import { findCampusRoom, getWitaDateTime } from "@/lib/campus-search";
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const wita = getCurrentWita();
+    const wita = getWitaDateTime();
 
     const room = searchParams.get("room");
     const paramHari = searchParams.get("hari");
@@ -56,40 +37,40 @@ export async function GET(request) {
       );
     }
 
-    const roomResult = await pool.query(
-      `
-      SELECT
-        r.id,
-        r.nama,
-        r.lantai,
-        r.building_id,
-        ro.people_count,
-        (
-          ro.is_camera_active = TRUE
-          AND ro.updated_at >= NOW() - INTERVAL '30 seconds'
-        ) AS camera_live
-      FROM rooms r
-      LEFT JOIN room_occupancy ro ON ro.room_id = r.id
-      WHERE r.nama ILIKE $1
-      ORDER BY r.id
-      LIMIT 1;
-      `,
-      [`%${room}%`]
-    );
+    const matchedRoom = await findCampusRoom(pool, room);
 
-    if (roomResult.rows.length === 0) {
+    if (!matchedRoom) {
       return Response.json({
         success: false,
         message: "Ruangan tidak ditemukan.",
       });
     }
 
-    const roomRow = roomResult.rows[0];
+    const occResult = await pool.query(
+      `
+      SELECT
+        people_count,
+        (
+          is_camera_active = TRUE
+          AND updated_at >= NOW() - INTERVAL '30 seconds'
+        ) AS camera_live
+      FROM room_occupancy
+      WHERE room_id = $1
+      LIMIT 1;
+      `,
+      [matchedRoom.id]
+    );
+
+    const isCameraLive = occResult.rows[0]?.camera_live === true;
+    const peopleCount = isCameraLive
+      ? Number(occResult.rows[0]?.people_count) || 0
+      : null;
+
     const roomData = {
-      id: roomRow.id,
-      nama: roomRow.nama,
-      lantai: roomRow.lantai,
-      building_id: roomRow.building_id,
+      id: matchedRoom.id,
+      nama: matchedRoom.nama_ruangan,
+      lantai: matchedRoom.lantai,
+      gedung: matchedRoom.nama_gedung,
     };
 
     const scheduleResult = await pool.query(
@@ -111,8 +92,7 @@ export async function GET(request) {
       [roomData.id, hari, jam]
     );
 
-    if (roomRow.camera_live === true && isCheckingToday && !paramJam) {
-      const peopleCount = Number(roomRow.people_count) || 0;
+    if (isCameraLive && isCheckingToday && !paramJam) {
       const occupied = peopleCount > 0;
 
       return Response.json({

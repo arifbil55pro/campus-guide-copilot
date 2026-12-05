@@ -1,6 +1,7 @@
 /* ===== TOOL FIND ROOM ===== */
 
 import pool from "@/lib/db";
+import { findCampusRoom } from "@/lib/campus-search";
 
 export async function GET(request) {
   try {
@@ -13,29 +14,13 @@ export async function GET(request) {
           success: false,
           message: "Nama ruangan harus diisi.",
         },
-        {
-          status: 400,
-        }
+        { status: 400 }
       );
     }
 
-    const result = await pool.query(
-      `
-      SELECT
-        rooms.id,
-        rooms.nama AS nama_ruangan,
-        rooms.lantai,
-        buildings.nama AS nama_gedung
-      FROM rooms
-      JOIN buildings
-        ON rooms.building_id = buildings.id
-      WHERE rooms.nama ILIKE $1
-      LIMIT 1;
-      `,
-      [`%${nama}%`]
-    );
+    const room = await findCampusRoom(pool, nama);
 
-    if (result.rows.length === 0) {
+    if (!room) {
       return Response.json({
         success: false,
         message: "Ruangan tidak ditemukan.",
@@ -44,7 +29,12 @@ export async function GET(request) {
 
     return Response.json({
       success: true,
-      data: result.rows[0],
+      data: {
+        id: room.id,
+        nama_ruangan: room.nama_ruangan,
+        lantai: room.lantai,
+        nama_gedung: room.nama_gedung,
+      },
     });
   } catch (error) {
     console.error("Find Room Error:", error);
@@ -54,9 +44,7 @@ export async function GET(request) {
         success: false,
         message: "Gagal mencari ruangan.",
       },
-      {
-        status: 500,
-      }
+      { status: 500 }
     );
   }
 }

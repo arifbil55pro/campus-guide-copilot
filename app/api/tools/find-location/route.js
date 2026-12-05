@@ -1,6 +1,7 @@
-/* ===== TOOL FIND ROOM ===== */
+/* ===== TOOL FIND LOCATION ===== */
 
 import pool from "@/lib/db";
+import { findCampusLocation } from "@/lib/campus-search";
 
 export async function GET(request) {
   try {
@@ -11,52 +12,34 @@ export async function GET(request) {
       return Response.json(
         {
           success: false,
-          message: "Nama ruangan harus diisi.",
+          message: "Nama lokasi harus diisi.",
         },
-        {
-          status: 400,
-        }
+        { status: 400 }
       );
     }
 
-    const result = await pool.query(
-      `
-      SELECT
-        rooms.id,
-        rooms.nama AS nama_ruangan,
-        rooms.lantai,
-        buildings.nama AS nama_gedung
-      FROM rooms
-      JOIN buildings
-        ON rooms.building_id = buildings.id
-      WHERE rooms.nama ILIKE $1
-      LIMIT 1;
-      `,
-      [`%${nama}%`]
-    );
+    const location = await findCampusLocation(pool, nama);
 
-    if (result.rows.length === 0) {
+    if (!location) {
       return Response.json({
         success: false,
-        message: "Ruangan tidak ditemukan.",
+        message: "Lokasi tidak ditemukan.",
       });
     }
 
     return Response.json({
       success: true,
-      data: result.rows[0],
+      data: location,
     });
   } catch (error) {
-    console.error("Find Room Error:", error);
+    console.error("Find Location Error:", error);
 
     return Response.json(
       {
         success: false,
-        message: "Gagal mencari ruangan.",
+        message: "Gagal mencari lokasi kampus.",
       },
-      {
-        status: 500,
-      }
+      { status: 500 }
     );
   }
 }

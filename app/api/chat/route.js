@@ -1,25 +1,31 @@
 import { GoogleGenAI } from "@google/genai";
 import pool from "@/lib/db";
 import { getSessionStudentId } from "@/lib/auth";
+import {
+  findCampusLocation,
+  findCampusRoom,
+  getWitaDateTime,
+  listRoomsByBuilding,
+} from "@/lib/campus-search";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
-/* ===== TOOL FIND LOCATION ===== */
+/* ===== DEKLARASI TOOLS UNTUK GEMINI ===== */
 
 const findLocationTool = {
   functionDeclarations: [
     {
       name: "find_location",
       description:
-        "Mencari lokasi atau gedung kampus berdasarkan nama dari database kampus.",
+        "Mencari lokasi umum atau gedung kampus berdasarkan nama atau singkatan (misal GTI, GKT, Gedung Informatika, Gerbang Utama, Perpustakaan).",
       parameters: {
         type: "OBJECT",
         properties: {
           nama: {
             type: "STRING",
-            description: "Nama lokasi yang ingin dicari.",
+            description: "Nama atau singkatan gedung/lokasi yang ingin dicari.",
           },
         },
         required: ["nama"],
@@ -27,22 +33,20 @@ const findLocationTool = {
     },
   ],
 };
-
-
-/* ===== TOOL FIND ROOM ===== */
 
 const findRoomTool = {
   functionDeclarations: [
     {
       name: "find_room",
       description:
-        "Mencari ruangan atau laboratorium kampus berdasarkan nama dari database kampus.",
+        "Mencari letak gedung dan lantai dari suatu ruangan atau laboratorium spesifik berdasarkan nama ruangan.",
       parameters: {
         type: "OBJECT",
         properties: {
           nama: {
             type: "STRING",
-            description: "Nama ruangan atau laboratorium yang ingin dicari.",
+            description:
+              "Nama ruangan atau laboratorium yang ingin dicari, misalnya Lab Linus, Bill Gate, Python, Aula.",
           },
         },
         required: ["nama"],
@@ -51,53 +55,83 @@ const findRoomTool = {
   ],
 };
 
-/* ===== TOOL GET ADVISOR ===== */
+const listBuildingRoomsTool = {
+  functionDeclarations: [
+    {
+      name: "list_building_rooms",
+      description:
+        "Menampilkan daftar semua ruangan yang ada di dalam suatu gedung tertentu (misal Gedung GTI / Gedung Kuliah Terpadu) atau seluruh ruangan di kampus.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          gedung: {
+            type: "STRING",
+            description:
+              "Opsional. Nama atau singkatan gedung (misal GTI, Gedung Teknik Informatika, GKT). Kosongkan atau isi 'semua' jika ingin melihat seluruh ruangan di kampus.",
+          },
+        },
+      },
+    },
+  ],
+};
 
 const getAdvisorTool = {
   functionDeclarations: [
     {
       name: "get_advisor",
       description:
-        "Mengambil informasi dosen wali mahasiswa berdasarkan NIM dari database kampus.",
+        "Mengambil informasi dosen wali mahasiswa aktif berdasarkan NIM dari database kampus.",
       parameters: {
         type: "OBJECT",
         properties: {
           nim: {
             type: "STRING",
-            description:
-              "NIM mahasiswa yang ingin diketahui dosen walinya.",
+            description: "NIM mahasiswa aktif.",
           },
         },
-        required: ["nim"],
       },
     },
   ],
 };
 
-/* ===== TOOL GET SCHEDULE ===== */
+const getStudentInfoTool = {
+  functionDeclarations: [
+    {
+      name: "get_student_info",
+      description:
+        "Mengambil profil akademik mahasiswa aktif (nama, NIM, program studi, semester, dan dosen wali).",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          nim: {
+            type: "STRING",
+            description: "NIM mahasiswa aktif.",
+          },
+        },
+      },
+    },
+  ],
+};
 
 const getScheduleTool = {
   functionDeclarations: [
     {
       name: "get_schedule",
       description:
-        "Mengambil jadwal kegiatan kampus berdasarkan hari dari database kampus.",
+        "Mengambil jadwal kegiatan/mata kuliah kampus. Bisa mengambil jadwal pada 1 hari tertentu ATAU seluruh jadwal Senin sampai Jumat.",
       parameters: {
         type: "OBJECT",
         properties: {
           hari: {
             type: "STRING",
             description:
-              "Hari yang ingin dicari jadwalnya, misalnya Senin, Selasa, atau Rabu.",
+              "Opsional. Isi nama hari (Senin, Selasa, Rabu, Kamis, Jumat, Sabtu, Minggu) jika menanyakan hari tertentu. Kosongkan atau isi 'semua' jika menanyakan jadwal kuliah semester ini / minggu ini (Senin sampai Jumat).",
           },
         },
-        required: ["hari"],
       },
     },
   ],
 };
-
-/* ===== TOOL GET ROOM STATUS ===== */
 
 const getRoomStatusTool = {
   functionDeclarations: [
@@ -113,13 +147,11 @@ const getRoomStatusTool = {
             description:
               "Nama ruangan atau laboratorium yang ingin dicek, misalnya Lab Linus.",
           },
-
           hari: {
             type: "STRING",
             description:
               "Opsional. Isi HANYA jika mahasiswa menanyakan hari tertentu (misal Senin/Rabu). Kosongkan jika menanyakan kondisi saat ini/sekarang.",
           },
-
           jam: {
             type: "STRING",
             description:
@@ -132,36 +164,411 @@ const getRoomStatusTool = {
   ],
 };
 
-  /* ===== TOOL GET STUDENT INFO ===== */
-
-const getStudentInfoTool = {
-  functionDeclarations: [
-    {
-      name: "get_student_info",
-      description:
-        "Mengambil informasi mahasiswa berdasarkan NIM dari database kampus.",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          nim: {
-            type: "STRING",
-            description: "Nomor Induk Mahasiswa (NIM) yang ingin dicari.",
-          },
-        },
-        required: ["nim"],
-      },
-    },
-  ],
-};
-
-/* ===== FUNGSI DELAY ===== */
+const ALL_TOOLS = [
+  findLocationTool,
+  findRoomTool,
+  listBuildingRoomsTool,
+  getAdvisorTool,
+  getStudentInfoTool,
+  getScheduleTool,
+  getRoomStatusTool,
+];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/* ===== EKSEKUSI MASING-MASING TOOL ===== */
 
-/* ===== FUNGSI GEMINI DENGAN TOOL CALLING ===== */
+async function executeSingleTool(functionCall, activeNim, wita) {
+  const args = functionCall.args || {};
+
+  if (functionCall.name === "find_location") {
+    const location = await findCampusLocation(pool, args.nama);
+
+    if (location) {
+      return {
+        success: true,
+        data: location,
+      };
+    }
+
+    // Jika yang dicari ternyata nama ruangan (bukan gedung), bantu cek di tabel rooms
+    const fallbackRoom = await findCampusRoom(pool, args.nama);
+    if (fallbackRoom) {
+      return {
+        success: true,
+        tipe_hasil: "ruangan",
+        data: fallbackRoom,
+      };
+    }
+
+    return {
+      success: false,
+      message: "Lokasi atau gedung tidak ditemukan di database kampus.",
+    };
+  }
+
+  if (functionCall.name === "find_room") {
+    const room = await findCampusRoom(pool, args.nama);
+
+    if (room) {
+      return {
+        success: true,
+        data: {
+          id: room.id,
+          nama_ruangan: room.nama_ruangan,
+          lantai: room.lantai,
+          nama_gedung: room.nama_gedung,
+        },
+      };
+    }
+
+    return {
+      success: false,
+      message: "Ruangan tidak ditemukan di database kampus.",
+    };
+  }
+
+  if (functionCall.name === "list_building_rooms") {
+    const rooms = await listRoomsByBuilding(pool, args.gedung || "");
+
+    if (rooms.length > 0) {
+      return {
+        success: true,
+        jumlah: rooms.length,
+        ruangan: rooms,
+      };
+    }
+
+    return {
+      success: false,
+      message: "Tidak ditemukan daftar ruangan untuk gedung tersebut.",
+    };
+  }
+
+  if (functionCall.name === "get_advisor") {
+    const requestedNim = args.nim ? String(args.nim).trim() : activeNim;
+
+    if (requestedNim && requestedNim !== activeNim) {
+      return {
+        success: false,
+        message:
+          "Akses ditolak. Anda hanya dapat melihat data dosen wali milik sendiri.",
+      };
+    }
+
+    const result = await pool.query(
+      `
+      SELECT
+        students.nim,
+        students.nama AS nama_mahasiswa,
+        COALESCE(lecturers.nama, 'Belum ditentukan') AS dosen_wali
+      FROM students
+      LEFT JOIN lecturers
+        ON students.dosen_wali_id = lecturers.id
+      WHERE students.nim = $1
+      LIMIT 1;
+      `,
+      [activeNim]
+    );
+
+    if (result.rows.length > 0) {
+      return {
+        success: true,
+        data: result.rows[0],
+      };
+    }
+
+    return {
+      success: false,
+      message: "Data dosen wali mahasiswa tidak ditemukan.",
+    };
+  }
+
+  if (functionCall.name === "get_student_info") {
+    const requestedNim = args.nim ? String(args.nim).trim() : activeNim;
+
+    if (requestedNim && requestedNim !== activeNim) {
+      return {
+        success: false,
+        message:
+          "Akses ditolak. Anda hanya dapat melihat profil akademik milik sendiri.",
+      };
+    }
+
+    const result = await pool.query(
+      `
+      SELECT
+        s.id,
+        s.nim,
+        s.nama,
+        s.prodi,
+        s.semester,
+        COALESCE(l.nama, 'Belum ditentukan') AS dosen_wali
+      FROM students s
+      LEFT JOIN lecturers l
+        ON s.dosen_wali_id = l.id
+      WHERE s.nim = $1
+      LIMIT 1;
+      `,
+      [activeNim]
+    );
+
+    if (result.rows.length > 0) {
+      return {
+        success: true,
+        data: result.rows[0],
+      };
+    }
+
+    return {
+      success: false,
+      message: "Data profil mahasiswa tidak ditemukan.",
+    };
+  }
+
+  if (functionCall.name === "get_schedule") {
+    const rawHari = typeof args.hari === "string" ? args.hari.trim() : "";
+    const isAllDays =
+      !rawHari ||
+      /^(semua|all|semester|minggu|senin\s*-\s*jumat|senin\s+sampai\s+jumat)$/i.test(
+        rawHari
+      );
+
+    if (isAllDays) {
+      const allResult = await pool.query(`
+        SELECT
+          schedules.id,
+          schedules.nama_kegiatan,
+          rooms.nama AS ruangan,
+          buildings.nama AS gedung,
+          schedules.hari,
+          schedules.mulai,
+          schedules.selesai
+        FROM schedules
+        JOIN rooms ON schedules.room_id = rooms.id
+        JOIN buildings ON rooms.building_id = buildings.id
+        ORDER BY
+          CASE LOWER(schedules.hari)
+            WHEN 'senin' THEN 1
+            WHEN 'selasa' THEN 2
+            WHEN 'rabu' THEN 3
+            WHEN 'kamis' THEN 4
+            WHEN 'jumat' THEN 5
+            WHEN 'sabtu' THEN 6
+            WHEN 'minggu' THEN 7
+            ELSE 8
+          END,
+          schedules.mulai ASC;
+      `);
+
+      if (allResult.rows.length > 0) {
+        return {
+          success: true,
+          cakupan: "Senin sampai Jumat",
+          jumlah: allResult.rows.length,
+          data: allResult.rows,
+        };
+      }
+
+      return {
+        success: false,
+        message: "Belum ada jadwal perkuliahan yang tercatat di database.",
+        data: [],
+      };
+    }
+
+    const dayResult = await pool.query(
+      `
+      SELECT
+        schedules.id,
+        schedules.nama_kegiatan,
+        rooms.nama AS ruangan,
+        buildings.nama AS gedung,
+        schedules.hari,
+        schedules.mulai,
+        schedules.selesai
+      FROM schedules
+      JOIN rooms ON schedules.room_id = rooms.id
+      JOIN buildings ON rooms.building_id = buildings.id
+      WHERE LOWER(schedules.hari) = LOWER($1)
+      ORDER BY schedules.mulai ASC;
+      `,
+      [rawHari]
+    );
+
+    if (dayResult.rows.length > 0) {
+      return {
+        success: true,
+        hari: rawHari,
+        jumlah: dayResult.rows.length,
+        data: dayResult.rows,
+      };
+    }
+
+    return {
+      success: false,
+      message: `Tidak ada jadwal kegiatan pada hari ${rawHari}.`,
+      data: [],
+    };
+  }
+
+  if (functionCall.name === "get_room_status") {
+    const matchedRoom = await findCampusRoom(pool, args.room);
+
+    if (!matchedRoom) {
+      return {
+        success: false,
+        message: "Ruangan tidak ditemukan di database kampus.",
+      };
+    }
+
+    const paramHari = typeof args.hari === "string" ? args.hari.trim() : "";
+    const paramJam = typeof args.jam === "string" ? args.jam.trim() : "";
+    const hari = paramHari || wita.hari;
+    const jam =
+      paramJam && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(paramJam)
+        ? paramJam
+        : wita.jam;
+    const isCheckingCurrent =
+      (!paramHari || paramHari.toLowerCase() === wita.hari.toLowerCase()) &&
+      !paramJam;
+
+    const occResult = await pool.query(
+      `
+      SELECT
+        people_count,
+        (
+          is_camera_active = TRUE
+          AND updated_at >= NOW() - INTERVAL '30 seconds'
+        ) AS camera_live
+      FROM room_occupancy
+      WHERE room_id = $1
+      LIMIT 1;
+      `,
+      [matchedRoom.id]
+    );
+
+    const isCameraLive = occResult.rows[0]?.camera_live === true;
+    const peopleCount = isCameraLive
+      ? Number(occResult.rows[0]?.people_count) || 0
+      : null;
+
+    const scheduleResult = await pool.query(
+      `
+      SELECT
+        schedules.id,
+        schedules.nama_kegiatan,
+        schedules.hari,
+        schedules.mulai,
+        schedules.selesai
+      FROM schedules
+      WHERE schedules.room_id = $1
+        AND LOWER(schedules.hari) = LOWER($2)
+        AND $3::time >= schedules.mulai
+        AND $3::time < schedules.selesai
+      ORDER BY schedules.mulai ASC
+      LIMIT 1;
+      `,
+      [matchedRoom.id, hari, jam]
+    );
+
+    const roomData = {
+      id: matchedRoom.id,
+      nama: matchedRoom.nama_ruangan,
+      lantai: matchedRoom.lantai,
+      gedung: matchedRoom.nama_gedung,
+    };
+
+    if (isCameraLive && isCheckingCurrent) {
+      return {
+        success: true,
+        status: peopleCount > 0 ? "digunakan" : "kosong",
+        camera_live: true,
+        people_count: peopleCount,
+        waktu_pengecekan: `${hari}, ${jam} WITA`,
+        ruangan: roomData,
+        jadwal: scheduleResult.rows[0] || null,
+      };
+    }
+
+    if (scheduleResult.rows.length > 0) {
+      return {
+        success: true,
+        status: "digunakan",
+        camera_live: false,
+        waktu_pengecekan: `${hari}, ${jam} WITA`,
+        ruangan: roomData,
+        jadwal: scheduleResult.rows[0],
+      };
+    }
+
+    return {
+      success: true,
+      status: "kosong",
+      camera_live: false,
+      waktu_pengecekan: `${hari}, ${jam} WITA`,
+      ruangan: roomData,
+      jadwal: null,
+    };
+  }
+
+  return {
+    success: false,
+    message: `Tool ${functionCall.name} tidak dikenali.`,
+  };
+}
+
+/* ===== FUNGSI UTAMA GEMINI DENGAN MULTI-TOOL & RETRY ===== */
+
+function buildSystemInstruction(nim, wita, allowTools = true) {
+  return `
+Kamu adalah NAVIPUS, asisten AI kampus yang fokus pada navigasi kampus, jadwal kuliah, dan status ruangan.
+
+WAKTU KAMPUS SAAT INI (WITA):
+- Hari & Tanggal: ${wita.tanggalLengkap}
+- Jam sekarang: ${wita.jam} WITA
+- Besok adalah hari: ${wita.besok}
+
+KONTEKS MAHASISWA AKTIF:
+- NIM mahasiswa aktif: ${nim || "belum diketahui"}
+- Gunakan langsung NIM mahasiswa aktif saat membutuhkan profil atau dosen wali mahasiswa.
+- Jangan pernah meminta mahasiswa menyebutkan NIM lagi jika NIM aktif sudah tersedia.
+
+SINGKATAN KAMPUS YANG PERLU DIKENALI:
+- GTI = Gedung Teknik Informatika
+- GKT = Gedung Kuliah Terpadu
+
+FOKUS UTAMA:
+1. Navigasi gedung, daftar ruangan per gedung, letak ruangan/laboratorium, dan status ketersediaan ruangan.
+2. Jadwal mata kuliah (baik per hari maupun rekap Senin sampai Jumat).
+3. Informasi dosen wali dan profil dasar mahasiswa aktif.
+
+ATURAN GAYA BAHASA & SOP:
+- Gunakan bahasa Indonesia yang luwes, hangat, natural, dan enak dibaca seperti asisten pemandu kampus yang ramah (tidak kaku seperti robot). Jika mahasiswa bertanya dengan gaya santai, balas dengan ramah dan bersahabat namun tetap sopan.
+- Gunakan hasil tool sebagai satu-satunya sumber kebenaran data kampus.
+- JANGAN PERNAH menampilkan angka koordinat latitude atau longitude. Namun jika mahasiswa menanyakan lokasi/koordinat suatu gedung, tolak penampilan angkanya secara halus sambil tetap membantu menjelaskan letak gedung tersebut menggunakan deskripsi lokasi.
+- Jangan mengarang nama gedung, ruangan, lantai, dosen, jadwal, maupun status ruangan.
+- Jika hasil get_room_status memiliki camera_live bernilai true, sampaikan status ruangan secara real-time berdasarkan pantauan kamera AI beserta jumlah orang yang terdeteksi (people_count). Kamu boleh menggambarkan ramai atau lengangnya ruangan dari jumlah orang tersebut, tetapi jangan mengarang kondisi suara atau aktivitas spesifik (seperti "tenang" atau "sedang rapat") jika tidak ada di jadwal.
+- Jika camera_live bernilai false atau tidak ada, jelaskan status ruangan berdasarkan jadwal perkuliahan seperti biasa tanpa menyebut kamera.
+- Jangan memproses pembuatan KRS, surat, atau layanan administrasi lainnya; tolak dengan sopan dan hangat sambil menjelaskan bahwa fokus NAVIPUS saat ini adalah membantu navigasi kampus, jadwal kuliah, dan status ruangan.
+${
+  allowTools
+    ? `
+PANDUAN PEMILIHAN TOOL:
+- find_location: mencari letak/deskripsi gedung atau titik lokasi kampus.
+- find_room: mencari suatu ruangan/lab berada di gedung apa dan lantai berapa.
+- list_building_rooms: melihat daftar ruangan apa saja yang ada di suatu gedung (misal GTI / GKT) atau di seluruh kampus.
+- get_room_status: mengecek apakah ruangan sedang kosong/digunakan atau berapa orang di dalamnya.
+- get_schedule: mengecek jadwal kuliah pada hari tertentu, atau kosongkan parameter hari untuk mengambil jadwal lengkap Senin sampai Jumat.
+- get_student_info: melihat profil mahasiswa aktif.
+- get_advisor: melihat nama dosen wali mahasiswa aktif.
+`
+    : "\nSemua informasi dari database sudah tersedia. Berikan jawaban akhir yang lengkap kepada mahasiswa sekarang tanpa memanggil tool lagi."
+}
+`.trim();
+}
 
 async function generateWithRetry(
   message,
@@ -169,762 +576,116 @@ async function generateWithRetry(
   nim = null,
   maxRetries = 3
 ) {
+  const wita = getWitaDateTime();
 
-
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-
-    try {
-
-      console.log(
-        `Gemini attempt ${attempt + 1}/${maxRetries + 1}`
-      );
-
-     
-      /* ===== REQUEST AWAL KE GEMINI ===== */
-
-      let response = await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-
-        config: {
-          systemInstruction: `
-Kamu adalah NAVIPUS, asisten AI kampus yang fokus pada navigasi dan jadwal.
-
-KONTEKS MAHASISWA AKTIF:
-- NIM mahasiswa aktif: ${nim || "belum diketahui"}
-- Gunakan NIM aktif saat membutuhkan data mahasiswa.
-- Jangan meminta mahasiswa menyebutkan NIM jika NIM aktif sudah tersedia.
-
-FOKUS UTAMA:
-1. Navigasi gedung, ruangan, lokasi, lantai, dan status ruangan.
-2. Jadwal mata kuliah berdasarkan hari.
-3. Informasi dosen wali dan profil mahasiswa dasar.
-
-ATURAN:
-- Jawab dengan bahasa Indonesia yang jelas dan ramah.
-- Gunakan hasil tool sebagai sumber informasi.
-- Jangan menampilkan koordinat latitude atau longitude.
-- Jangan mengarang gedung, ruangan, jadwal, atau status.
-- Jika data tidak tersedia, katakan bahwa data belum tersedia.
-- Jangan menjawab permintaan yang berkaitan dengan KRS, surat, atau layanan administrasi.
-- Jelaskan bahwa fokus NAVIPUS adalah navigasi, jadwal, dan status ruangan.
-
-Gunakan tool yang sesuai:
-- get_student_info untuk profil mahasiswa.
-- get_advisor untuk dosen wali.
-- get_schedule untuk jadwal berdasarkan hari.
-- get_room_status untuk status penggunaan ruangan maupun jumlah orang di ruangan saat ini.
-- find_location untuk gedung atau lokasi kampus.
-- find_room untuk ruangan atau laboratorium.
-`,
-
-          tools: [
-            findLocationTool,
-            findRoomTool,
-            getAdvisorTool,
-            getStudentInfoTool,
-            getScheduleTool,
-            getRoomStatusTool,
-          ],
-        },
-
-  contents: [
-  ...messages.map((msg) => ({
-    role: msg.role === "assistant"
-      ? "model"
-      : "user",
-
-    parts: [
-      {
-      text: msg.text || "",
-      },
-    ],
-  })),
-],
-
-});
-
-
-      /* ===== LOOP MULTI-STEP TOOL ===== */
-
-      const toolHistory = [];
-      const toolResultsHistory = [];
-      const executedToolCalls = new Set();
-
-      for (let toolStep = 0; toolStep < 10; toolStep++) {
-
-        console.log(
-          `Tool step ${toolStep + 1}`
-        );
-
-
-        /* ===== CEK APAKAH GEMINI MEMINTA TOOL ===== */
-
-        const functionCall =
-          response.functionCalls?.[0];
-
-
-        /* ===== JIKA TIDAK ADA TOOL CALL ===== */
-
-        if (!functionCall) {
-
-          console.log(
-            "Gemini memberikan jawaban akhir."
-          );
-
-          return response;
-          }
-
-
-              /* ===== CEK NAMA TOOL ===== */
-
-              console.log(
-                "Gemini memanggil tool:",
-                functionCall.name
-              );
-
-              toolHistory.push(functionCall.name);
-
-              const toolCallKey = `${functionCall.name}:${JSON.stringify(functionCall.args || {})}`;
-
-              if (executedToolCalls.has(toolCallKey)) {
-                console.log(
-                  "Tool duplikat dihentikan:",
-                  toolCallKey
-                );
-
-                const previousResult =
-                  toolResultsHistory.find(
-                    (item) => item.tool === functionCall.name
-                  )?.result;
-
-                if (functionCall.name === "get_room_status" && previousResult) {
-                  if (previousResult.camera_live) {
-                    return {
-                      text:
-                        previousResult.people_count > 0
-                          ? `Berdasarkan pantauan kamera AI secara real-time, ruangan ${previousResult.ruangan.nama} saat ini sedang digunakan dengan ${previousResult.people_count} orang terdeteksi di dalam ruangan.`
-                          : `Berdasarkan pantauan kamera AI secara real-time, ruangan ${previousResult.ruangan.nama} saat ini kosong (0 orang terdeteksi).`,
-                    };
-                  }
-
-                  if (previousResult.status === "digunakan" && previousResult.jadwal) {
-                    return {
-                      text: `Ruangan ${previousResult.ruangan.nama} sedang digunakan untuk ${previousResult.jadwal.nama_kegiatan} pada pukul ${previousResult.jadwal.mulai}-${previousResult.jadwal.selesai}.`,
-                    };
-                  }
-
-                  if (previousResult.status === "kosong") {
-                    return {
-                      text: `Ruangan ${previousResult.ruangan.nama} saat ini kosong atau tersedia.`,
-                    };
-                  }
-                }
-
-                return {
-                  text: previousResult
-                    ? "Informasi sudah berhasil diperoleh dari database. Silakan cek hasil yang tersedia pada aplikasi."
-                    : "Maaf, hasil pengecekan ruangan sudah diperoleh tetapi belum dapat diringkas.",
-                };
-              }
-
-              executedToolCalls.add(toolCallKey);
-
-              if (toolHistory.length >= 3) {
-        const lastThreeTools = toolHistory.slice(-3);
-
-        if (
-          lastThreeTools[0] === lastThreeTools[1] &&
-          lastThreeTools[1] === lastThreeTools[2]
-        ) {
-          console.log(
-            "Agent menghentikan loop tool:",
-            functionCall.name
-          );
-
-          return {
-            text: "Maaf, saya tidak dapat menyelesaikan permintaan tersebut.",
-          };
-        }
-      }
-
-                if (toolHistory.length >= 4) {
-  const lastFourTools = toolHistory.slice(-4);
+  const normalizedHistory = messages
+    .filter((msg) => typeof msg?.text === "string" && msg.text.trim())
+    .map((msg) => ({
+      role: msg.role === "assistant" ? "model" : "user",
+      parts: [{ text: msg.text.trim() }],
+    }));
 
   if (
-    lastFourTools[0] === lastFourTools[2] &&
-    lastFourTools[1] === lastFourTools[3] &&
-    lastFourTools[0] !== lastFourTools[1]
+    normalizedHistory.length === 0 ||
+    normalizedHistory[normalizedHistory.length - 1].role !== "user" ||
+    normalizedHistory[normalizedHistory.length - 1].parts[0].text !== message
   ) {
-    console.log(
-      "Agent menghentikan pola tool berulang:",
-      lastFourTools
-    );
-
-    // Tempatkan kode fallback Gemini DI SINI
-    response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      config: {
-        systemInstruction: `
-Kamu adalah Campus Guide Copilot.
-
-Agent sudah memperoleh hasil dari beberapa tool.
-
-Jangan memanggil tool lagi.
-Gunakan hasil tool yang sudah tersedia untuk menjawab pertanyaan user.
-Gabungkan semua informasi yang relevan menjadi satu jawaban.
-Jangan mengarang informasi.
-
-Jawab dalam bahasa Indonesia yang jelas dan ramah.
-`,
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: message,
-            },
-          ],
-        },
-        {
-          role: "user",
-          parts: [
-            {
-              text: JSON.stringify(toolResultsHistory),
-            },
-          ],
-        },
-      ],
+    normalizedHistory.push({
+      role: "user",
+      parts: [{ text: message }],
     });
-
-    return response;
   }
 
-}
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      console.log(`Gemini attempt ${attempt + 1}/${maxRetries + 1}`);
 
+      const conversationContents = [...normalizedHistory];
+      const executedCache = new Map();
+      const MAX_TOOL_STEPS = 5;
 
+      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+        const isLastStep = step === MAX_TOOL_STEPS - 1;
 
-
-
-        let toolResult;
-
-
-        /* ================================================== */
-        /* ===== TOOL FIND LOCATION ========================= */
-        /* ================================================== */
-
-        if (functionCall.name === "find_location") {
-
-          const nama =
-            functionCall.args?.nama;
-
-          const result = await pool.query(
-            `
-            SELECT
-              id,
-              nama,
-              tipe,
-              deskripsi_lokasi
-            FROM locations
-            WHERE nama ILIKE $1
-            ORDER BY id
-            LIMIT 1;
-            `,
-            [`%${nama}%`]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message: "Lokasi tidak ditemukan.",
-            };
-
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL FIND ROOM ============================= */
-        /* ================================================== */
-
-        else if (functionCall.name === "find_room") {
-
-          const nama =
-            functionCall.args?.nama;
-
-          const result = await pool.query(
-            `
-            SELECT
-              rooms.id,
-              rooms.nama AS nama_ruangan,
-              rooms.lantai,
-              buildings.nama AS nama_gedung
-            FROM rooms
-            JOIN buildings
-              ON rooms.building_id = buildings.id
-            WHERE rooms.nama ILIKE $1
-            ORDER BY rooms.id
-            LIMIT 1;
-            `,
-            [`%${nama}%`]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message: "Ruangan tidak ditemukan.",
-            };
-
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL GET ADVISOR =========================== */
-        /* ================================================== */
-
-        else if (functionCall.name === "get_advisor") {
-
-          const requestedNim =
-            functionCall.args?.nim;
-
-          if (requestedNim && requestedNim !== nim) {
-            toolResult = {
-              success: false,
-              message:
-                "Akses ditolak. Anda hanya dapat melihat data dosen wali milik sendiri.",
-            };
-          } else {
-
-          const result = await pool.query(
-            `
-            SELECT
-              students.nim,
-              students.nama AS nama_mahasiswa,
-              lecturers.nama AS dosen_wali
-            FROM students
-            JOIN lecturers
-              ON students.dosen_wali_id = lecturers.id
-            WHERE students.nim = $1
-            LIMIT 1;
-            `,
-            [nim]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message:
-                "Data dosen wali mahasiswa tidak ditemukan.",
-            };
-
-          }
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL GET STUDENT INFO ====================== */
-        /* ================================================== */
-
-        else if (functionCall.name === "get_student_info") {
-
-          const requestedNim =
-            functionCall.args?.nim;
-
-          if (requestedNim && requestedNim !== nim) {
-            toolResult = {
-              success: false,
-              message:
-                "Akses ditolak. Anda hanya dapat melihat profil akademik milik sendiri.",
-            };
-          } else {
-
-          const result = await pool.query(
-            `
-            SELECT
-              s.id,
-              s.nim,
-              s.nama,
-              s.prodi,
-              s.semester,
-              l.nama AS dosen_wali
-            FROM students s
-            LEFT JOIN lecturers l
-              ON s.dosen_wali_id = l.id
-            WHERE s.nim = $1;
-            `,
-            [nim]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              data: result.rows[0],
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message:
-                "Mahasiswa dengan NIM tersebut tidak ditemukan.",
-            };
-
-          }
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL GET SCHEDULE ========================== */
-        /* ================================================== */
-
-        else if (functionCall.name === "get_schedule") {
-
-          const hari =
-            functionCall.args?.hari;
-
-          const result = await pool.query(
-            `
-            SELECT
-              schedules.id,
-              schedules.nama_kegiatan,
-              rooms.nama AS ruangan,
-              schedules.hari,
-              schedules.mulai,
-              schedules.selesai
-            FROM schedules
-            JOIN rooms
-              ON schedules.room_id = rooms.id
-            WHERE LOWER(schedules.hari) = LOWER($1)
-            ORDER BY schedules.mulai ASC;
-            `,
-            [hari]
-          );
-
-
-          if (result.rows.length > 0) {
-
-            toolResult = {
-              success: true,
-              hari: hari,
-              jumlah: result.rows.length,
-              data: result.rows,
-            };
-
-          } else {
-
-            toolResult = {
-              success: false,
-              message:
-                `Tidak ada jadwal pada hari ${hari}.`,
-              data: [],
-            };
-
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL GET ROOM STATUS ======================= */
-        /* ================================================== */
-
-        else if (functionCall.name === "get_room_status") {
-
-          const room =
-            functionCall.args?.room;
-
-          const nowWita = new Date();
-          const witaParts = Object.fromEntries(
-            new Intl.DateTimeFormat("id-ID", {
-              timeZone: "Asia/Makassar",
-              weekday: "long",
-              hour: "2-digit",
-              minute: "2-digit",
-              hour12: false,
-            })
-              .formatToParts(nowWita)
-              .map((part) => [part.type, part.value])
-          );
-          const hariSekarang = witaParts.weekday;
-          const jamSekarang = `${witaParts.hour.padStart(2, "0")}:${witaParts.minute.padStart(2, "0")}`;
-
-          const paramHari = functionCall.args?.hari;
-          const paramJam = functionCall.args?.jam;
-          const hari = paramHari || hariSekarang;
-          const jam =
-            paramJam && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(paramJam)
-              ? paramJam
-              : jamSekarang;
-          const isCheckingCurrent =
-            (!paramHari || paramHari.toLowerCase() === hariSekarang.toLowerCase()) &&
-            !paramJam;
-
-          const roomResult = await pool.query(
-            `
-            SELECT
-              r.id,
-              r.nama,
-              r.lantai,
-              r.building_id,
-              ro.people_count,
-              (
-                ro.is_camera_active = TRUE
-                AND ro.updated_at >= NOW() - INTERVAL '30 seconds'
-              ) AS camera_live
-            FROM rooms r
-            LEFT JOIN room_occupancy ro ON ro.room_id = r.id
-            WHERE r.nama ILIKE $1
-            ORDER BY r.id
-            LIMIT 1;
-            `,
-            [`%${room}%`]
-          );
-
-
-          if (roomResult.rows.length === 0) {
-
-            toolResult = {
-              success: false,
-              message: "Ruangan tidak ditemukan.",
-            };
-
-          } else {
-
-            const roomRow = roomResult.rows[0];
-            const roomData = {
-              id: roomRow.id,
-              nama: roomRow.nama,
-              lantai: roomRow.lantai,
-              building_id: roomRow.building_id,
-            };
-
-            const scheduleResult =
-              await pool.query(
-                `
-                SELECT
-                  schedules.id,
-                  schedules.nama_kegiatan,
-                  schedules.hari,
-                  schedules.mulai,
-                  schedules.selesai
-                FROM schedules
-                WHERE schedules.room_id = $1
-                  AND LOWER(schedules.hari) = LOWER($2)
-                  AND $3::time >= schedules.mulai
-                  AND $3::time < schedules.selesai
-                ORDER BY schedules.mulai ASC
-                LIMIT 1;
-                `,
-                [
-                  roomData.id,
-                  hari,
-                  jam,
-                ]
-              );
-
-            if (roomRow.camera_live === true && isCheckingCurrent) {
-              const peopleCount = Number(roomRow.people_count) || 0;
-
-              toolResult = {
-                success: true,
-                status: peopleCount > 0 ? "digunakan" : "kosong",
-                camera_live: true,
-                people_count: peopleCount,
-                ruangan: roomData,
-                jadwal: scheduleResult.rows[0] || null,
-              };
-            } else if (scheduleResult.rows.length > 0) {
-
-              toolResult = {
-                success: true,
-                status: "digunakan",
-                camera_live: false,
-                ruangan: roomData,
-                jadwal: scheduleResult.rows[0],
-              };
-
-            } else {
-
-              toolResult = {
-                success: true,
-                status: "kosong",
-                camera_live: false,
-                ruangan: roomData,
-                jadwal: null,
-              };
-
-            }
-          }
-        }
-
-
-        /* ================================================== */
-        /* ===== TOOL TIDAK DIKENAL ========================= */
-        /* ================================================== */
-
-        else {
-
-          toolResult = {
-            success: false,
-            message:
-              `Tool ${functionCall.name} tidak dikenali.`,
-          };
-
-          console.error(
-            "Tool tidak dikenali:",
-            functionCall.name
-          );
-        }
-
-
-        /* ================================================== */
-        /* ===== KIRIM HASIL TOOL KEMBALI KE GEMINI ========= */
-        /* ================================================== */
-        toolResultsHistory.push({
-        tool: functionCall.name,
-        result: toolResult,
-      });
-
-
-        response = await ai.models.generateContent({
-
+        const response = await ai.models.generateContent({
           model: "gemini-3.5-flash-lite",
-
           config: {
-            systemInstruction: `
-Kamu adalah NAVIPUS.
-
-Gunakan hasil tool sebagai sumber informasi utama.
-Jangan mengarang gedung, ruangan, jadwal, status, atau data mahasiswa.
-Jika hasil tool memiliki camera_live bernilai true, sampaikan status ruangan secara real-time berdasarkan pantauan kamera AI beserta jumlah orang yang terdeteksi (people_count).
-Jika camera_live bernilai false atau tidak ada, cukup jelaskan status ruangan berdasarkan jadwal perkuliahan seperti biasa tanpa menyebut kamera.
-Berikan jawaban akhir kepada mahasiswa sekarang.
-Jangan memanggil atau menawarkan pemanggilan tool lagi.
-Jawab dengan bahasa Indonesia yang jelas dan ramah.
-Jangan menjawab permintaan KRS, surat, atau layanan administrasi.
-`,
+            systemInstruction: buildSystemInstruction(nim, wita, !isLastStep),
+            ...(isLastStep ? {} : { tools: ALL_TOOLS }),
           },
-
-          contents: [
-
-              /* ===== PESAN USER ASLI ===== */
-
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: message,
-                  },
-                ],
-              },
-
-              /* ===== HASIL TOOL YANG SUDAH DIJALANKAN ===== */
-
-              ...toolResultsHistory.map((item) => ({
-                role: "user",
-                parts: [
-                  {
-                    text: `Hasil tool ${item.tool}:\n${JSON.stringify(item.result)}`,
-                  },
-                ],
-              })),
-
-              /* ===== RESPONSE GEMINI SEBELUM TOOL ===== */
-
-              response.candidates[0].content,
-
-              /* ===== HASIL TOOL TERBARU ===== */
-
-              {
-                role: "user",
-                parts: [
-                  {
-                    functionResponse: {
-                      id: functionCall.id,
-                      name: functionCall.name,
-                      response: toolResult,
-                    },
-                  },
-                ],
-              },
-
-            ],
+          contents: conversationContents,
         });
 
-        return response;
+        const functionCalls = response.functionCalls || [];
+
+        if (functionCalls.length === 0 || isLastStep) {
+          return response;
+        }
+
+        const functionResponseParts = [];
+        let allDuplicates = true;
+
+        for (const fc of functionCalls) {
+          const callKey = `${fc.name}:${JSON.stringify(fc.args || {})}`;
+          console.log(`Tool step ${step + 1} -> ${fc.name}`, fc.args || {});
+
+          let toolResult;
+          if (executedCache.has(callKey)) {
+            toolResult = executedCache.get(callKey);
+          } else {
+            allDuplicates = false;
+            toolResult = await executeSingleTool(fc, nim, wita);
+            executedCache.set(callKey, toolResult);
+          }
+
+          functionResponseParts.push({
+            functionResponse: {
+              ...(fc.id ? { id: fc.id } : {}),
+              name: fc.name,
+              response: toolResult,
+            },
+          });
+        }
+
+        if (response.candidates?.[0]?.content) {
+          conversationContents.push(response.candidates[0].content);
+        }
+
+        conversationContents.push({
+          role: "user",
+          parts: functionResponseParts,
+        });
+
+        // Jika Gemini mengulang tool persis sama, paksa rangkum jawaban akhir tanpa tool
+        if (allDuplicates) {
+          const finalResponse = await ai.models.generateContent({
+            model: "gemini-3.5-flash-lite",
+            config: {
+              systemInstruction: buildSystemInstruction(nim, wita, false),
+            },
+            contents: conversationContents,
+          });
+          return finalResponse;
+        }
       }
-
     } catch (error) {
-
       const status = error.status;
+      console.error(`Gemini attempt ${attempt + 1} gagal. Status: ${status}`);
 
-      console.error(
-        `Gemini attempt ${attempt + 1} gagal. Status: ${status}`
-      );
-
-
-      /* ===== CEK APAKAH ERROR BISA DI-RETRY ===== */
-
-      const isRetryable =
-        status === 408 ||
-        status === 429 ||
-        status >= 500;
-
+      const isRetryable = status === 408 || status === 429 || status >= 500;
 
       if (!isRetryable || attempt === maxRetries) {
         throw error;
       }
 
-
-      /* ===== EXPONENTIAL BACKOFF ===== */
-
-      const delay =
-        1000 * Math.pow(2, attempt);
-
-
-      console.log(
-        `Retry dalam ${delay / 1000} detik...`
-      );
-
-
+      const delay = 1000 * Math.pow(2, attempt);
+      console.log(`Retry dalam ${delay / 1000} detik...`);
       await sleep(delay);
     }
   }
 }
 
-/* ===== API CHAT ===== */
+/* ===== ENDPOINT POST /api/chat ===== */
 
 export async function POST(request) {
   try {
@@ -968,34 +729,22 @@ export async function POST(request) {
       );
     }
 
-    const messages =
-  Array.isArray(body.messages)
-    ? body.messages
-    : [];
+    const messages = Array.isArray(body.messages) ? body.messages : [];
 
-    const response = await generateWithRetry(
-  message,
-  messages,
-  nim,
-  3
-);
-
+    const response = await generateWithRetry(message, messages, nim, 3);
 
     return Response.json({
-      reply: response.text,
+      reply:
+        response?.text ||
+        "Maaf, saya belum dapat merangkum jawaban untuk pertanyaan tersebut.",
       preview: false,
     });
-
-
   } catch (error) {
-
     console.error("Gemini Error:", error);
-
 
     return Response.json(
       {
-        reply:
-          "Maaf, terjadi kesalahan saat menghubungi AI.",
+        reply: "Maaf, terjadi kesalahan saat menghubungi AI.",
       },
       {
         status: 500,
