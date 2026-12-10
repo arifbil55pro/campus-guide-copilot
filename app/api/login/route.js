@@ -33,17 +33,7 @@ export async function POST(request) {
 
     const student = result.rows[0];
 
-    if (!student || !student.pin_hash) {
-      return Response.json(
-        {
-          success: false,
-          message: "PIN mahasiswa belum diatur oleh admin.",
-        },
-        { status: 403 }
-      );
-    }
-
-    if (!(await verifyPin(pin, student.pin_hash))) {
+    if (!student || !student.pin_hash || !(await verifyPin(pin, student.pin_hash))) {
       return Response.json(
         {
           success: false,
