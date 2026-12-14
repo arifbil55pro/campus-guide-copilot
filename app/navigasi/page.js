@@ -3,9 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { findRoom3DMeta } from "./Building3DViewer";
 
-/* ===== LOAD CAMPUS MAP ===== */
+/* ===== LOAD CAMPUS MAP & 3D VIEWER ===== */
 const CampusMap = dynamic(() => import("./Map"), {
+  ssr: false,
+});
+const Building3DViewer = dynamic(() => import("./Building3DViewer"), {
   ssr: false,
 });
 
@@ -13,6 +17,7 @@ export default function NavigasiPage() {
   const [rooms, setRooms] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedRoom, setSelectedRoom] = useState(null);
+  const [activeFloor3D, setActiveFloor3D] = useState(3);
   const [roomStatus, setRoomStatus] = useState(null);
   const [roomStatuses, setRoomStatuses] = useState({});
   const [isDark, setIsDark] = useState(true);
@@ -21,8 +26,58 @@ export default function NavigasiPage() {
   const detailLocationRef = useRef(null);
 
   const handleRoomSelect = (room) => {
+    if (selectedRoom?.id === room.id) {
+      setSelectedRoom(null);
+      setRoomStatus(null);
+      return;
+    }
+    const meta = findRoom3DMeta(room?.nama_ruangan);
+    const fl = meta
+      ? meta.floor
+      : Math.min(Math.max(Number(room?.lantai) || 3, 1), 3);
+    setActiveFloor3D(fl);
     setSelectedRoom(room);
     setRoomStatus(null);
+  };
+
+  const handleChangeFloor3D = (fl) => {
+    setActiveFloor3D(fl);
+    if (selectedRoom) {
+      const curMeta = findRoom3DMeta(selectedRoom.nama_ruangan);
+      const curFl = curMeta ? curMeta.floor : Number(selectedRoom.lantai);
+      if (curFl !== fl) {
+        setSelectedRoom(null);
+        setRoomStatus(null);
+      }
+    }
+  };
+
+  const handleSelectFrom3D = (meta, opts) => {
+    if (!meta) {
+      if (!opts?.keepFloor) {
+        setActiveFloor3D(3);
+      }
+      setSelectedRoom(null);
+      setRoomStatus(null);
+      return;
+    }
+    setActiveFloor3D(meta.floor);
+    const matchedDbRoom = rooms.find((r) => {
+      const m = findRoom3DMeta(r.nama_ruangan);
+      return m && m.slug === meta.slug;
+    });
+    if (matchedDbRoom) {
+      setSelectedRoom(matchedDbRoom);
+      setRoomStatus(null);
+    } else {
+      setSelectedRoom({
+        id: `3d-${meta.slug}`,
+        nama_ruangan: meta.display,
+        nama_gedung: "Gedung Teknik Informatika",
+        lantai: String(meta.floor),
+      });
+      setRoomStatus(null);
+    }
   };
 
   /* ===== DETEKSI TEMA (ANTI-KEDIP / FOUC) ===== */
@@ -89,7 +144,10 @@ export default function NavigasiPage() {
 
   /* ===== AMBIL STATUS REAL-TIME RUANGAN ===== */
   useEffect(() => {
-    if (!selectedRoom) {
+    if (
+      !selectedRoom ||
+      String(selectedRoom.id).startsWith("3d-")
+    ) {
       return;
     }
 
@@ -360,7 +418,9 @@ export default function NavigasiPage() {
                             isDark ? "text-slate-300" : "text-slate-600"
                           }`}
                         >
-                          🏢 {room.nama_gedung} • Lantai {room.lantai}
+                          🏢 {room.nama_gedung} • Lantai{" "}
+                          {findRoom3DMeta(room.nama_ruangan)?.floor ??
+                            room.lantai}
                         </p>
                         {roomStatuses[room.id] && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -408,7 +468,7 @@ export default function NavigasiPage() {
                             : "bg-slate-900 text-white hover:bg-blue-700"
                         }`}
                       >
-                        Lihat Rute
+                        🏢 Fokus 3D & Detail
                       </button>
                     </div>
                   </div>
@@ -425,40 +485,66 @@ export default function NavigasiPage() {
           </div>
         </section>
 
-        {/* ===== DETAIL RUTE ===== */}
-        {selectedRoom && (
-          <section
-            ref={detailLocationRef}
-            className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
-              isDark
-                ? "border-blue-400/30 bg-white/[0.08] shadow-[0_8px_32px_0_rgba(0,0,0,0.6)]"
-                : "border-blue-300 bg-white/80 shadow-[0_8px_32px_0_rgba(30,58,138,0.15)]"
-            }`}
-          >
-            <div className="flex items-center justify-between">
+        {/* ===== DENAH GEDUNG 3D ISOMETRIK & DETAIL RUANGAN ===== */}
+        <section
+          ref={detailLocationRef}
+          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+            isDark
+              ? "border-blue-400/30 bg-white/[0.08] shadow-[0_8px_32px_0_rgba(0,0,0,0.6)]"
+              : "border-blue-300 bg-white/80 shadow-[0_8px_32px_0_rgba(30,58,138,0.15)]"
+          }`}
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
               <h2
                 className={`text-xl font-bold ${
                   isDark ? "text-white" : "text-slate-900"
                 }`}
               >
-                🧭 Detail Lokasi
+                🏢 Denah Gedung 3D Isometrik
               </h2>
+              <p
+                className={`mt-1 text-sm ${
+                  isDark ? "text-slate-300" : "text-slate-600"
+                }`}
+              >
+                Pilih ruangan dari daftar di atas atau klik langsung di model 3D
+                — lantai di atasnya otomatis terbuka.
+              </p>
+            </div>
 
+            {selectedRoom && (
               <button
                 type="button"
-                onClick={() => setSelectedRoom(null)}
-                className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                onClick={() => {
+                  setSelectedRoom(null);
+                  setActiveFloor3D(3);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   isDark
                     ? "bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white"
                     : "bg-slate-200/80 text-slate-600 hover:bg-slate-300"
                 }`}
               >
-                Tutup ✕
+                Tutup Pilihan ✕
               </button>
-            </div>
+            )}
+          </div>
 
+          <Building3DViewer
+            selectedRoom={selectedRoom}
+            roomStatus={roomStatus}
+            roomStatuses={roomStatuses}
+            rooms={rooms}
+            activeFloor={activeFloor3D}
+            onChangeFloor={handleChangeFloor3D}
+            onSelectRoom={handleSelectFrom3D}
+            isDark={isDark}
+          />
+
+          {selectedRoom && (
             <div
-              className={`mt-4 rounded-2xl border p-5 ${
+              className={`mt-5 rounded-2xl border p-5 ${
                 isDark
                   ? "border-white/10 bg-black/35"
                   : "border-slate-200/80 bg-white/85"
@@ -485,127 +571,120 @@ export default function NavigasiPage() {
                   isDark ? "text-slate-300" : "text-slate-600"
                 }`}
               >
-                🏢 Lantai {selectedRoom.lantai}
+                🏢 Lantai{" "}
+                {findRoom3DMeta(selectedRoom.nama_ruangan)?.floor ??
+                  selectedRoom.lantai}
               </p>
 
               {/* ===== STATUS RUANGAN ===== */}
-              <div
-                className={`mt-4 rounded-xl border p-4 ${
-                  isDark
-                    ? "border-white/10 bg-white/[0.04]"
-                    : "border-slate-200/80 bg-slate-50/80"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3
-                    className={`text-sm font-bold ${
-                      isDark ? "text-slate-200" : "text-slate-900"
-                    }`}
-                  >
-                    Status Ruangan
-                  </h3>
-                  {roomStatus?.camera_live && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        isDark
-                          ? "border-sky-400/30 bg-sky-500/15 text-sky-300"
-                          : "border-sky-500/30 bg-sky-100 text-sky-800"
+              {!String(selectedRoom.id).startsWith("3d-") && (
+                <div
+                  className={`mt-4 rounded-xl border p-4 ${
+                    isDark
+                      ? "border-white/10 bg-white/[0.04]"
+                      : "border-slate-200/80 bg-slate-50/80"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3
+                      className={`text-sm font-bold ${
+                        isDark ? "text-slate-200" : "text-slate-900"
                       }`}
                     >
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
-                      📷 Live AI Camera Aktif
-                    </span>
-                  )}
-                </div>
-
-                {roomStatus ? (
-                  <div className="mt-3">
-                    {roomStatus.status === "digunakan" ? (
-                      <div
-                        className={`rounded-xl border p-4 ${
+                      Status Ruangan
+                    </h3>
+                    {roomStatus?.camera_live && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                           isDark
-                            ? "border-red-500/30 bg-red-500/15 text-red-200"
-                            : "border-red-200 bg-red-50 text-red-800"
+                            ? "border-sky-400/30 bg-sky-500/15 text-sky-300"
+                            : "border-sky-500/30 bg-sky-100 text-sky-800"
                         }`}
                       >
-                        <p className="font-semibold">🔴 Sedang digunakan</p>
-                        {roomStatus.camera_live && (
-                          <p className="mt-1 text-sm font-semibold">
-                            👥 Terdeteksi {roomStatus.people_count} orang di dalam ruangan
-                          </p>
-                        )}
-                        {roomStatus.kegiatan && (
-                          <p className="mt-1 text-sm">{roomStatus.kegiatan}</p>
-                        )}
-                        {roomStatus.mulai && roomStatus.selesai && (
-                          <p className="mt-1 text-sm">
-                            {roomStatus.mulai} - {roomStatus.selesai}
-                          </p>
-                        )}
-                        {roomStatus.jadwal_berikutnya && (
-                          <p className="mt-2 text-xs">
-                            Berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
-                            {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
-                            {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        className={`rounded-xl border p-4 ${
-                          isDark
-                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
-                            : "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        }`}
-                      >
-                        <p className="font-semibold">🟢 Tersedia</p>
-                        <p className="mt-1 text-sm">
-                          {roomStatus.camera_live
-                            ? "Pantauan kamera AI menunjukkan ruangan sedang kosong (0 orang)."
-                            : "Tidak ada kegiatan yang sedang berlangsung."}
-                        </p>
-                        {roomStatus.jadwal_berikutnya && (
-                          <p className="mt-2 text-xs">
-                            Jadwal berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
-                            {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
-                            {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
-                          </p>
-                        )}
-                      </div>
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
+                        📷 Live AI Camera Aktif
+                      </span>
                     )}
+                  </div>
 
+                  {roomStatus ? (
+                    <div className="mt-3">
+                      {roomStatus.status === "digunakan" ? (
+                        <div
+                          className={`rounded-xl border p-4 ${
+                            isDark
+                              ? "border-red-500/30 bg-red-500/15 text-red-200"
+                              : "border-red-200 bg-red-50 text-red-800"
+                          }`}
+                        >
+                          <p className="font-semibold">🔴 Sedang digunakan</p>
+                          {roomStatus.camera_live && (
+                            <p className="mt-1 text-sm font-semibold">
+                              👥 Terdeteksi {roomStatus.people_count} orang di dalam ruangan
+                            </p>
+                          )}
+                          {roomStatus.kegiatan && (
+                            <p className="mt-1 text-sm">{roomStatus.kegiatan}</p>
+                          )}
+                          {roomStatus.mulai && roomStatus.selesai && (
+                            <p className="mt-1 text-sm">
+                              {roomStatus.mulai} - {roomStatus.selesai}
+                            </p>
+                          )}
+                          {roomStatus.jadwal_berikutnya && (
+                            <p className="mt-2 text-xs">
+                              Berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
+                              {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
+                              {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          className={`rounded-xl border p-4 ${
+                            isDark
+                              ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          }`}
+                        >
+                          <p className="font-semibold">🟢 Tersedia</p>
+                          <p className="mt-1 text-sm">
+                            {roomStatus.camera_live
+                              ? "Pantauan kamera AI menunjukkan ruangan sedang kosong (0 orang)."
+                              : "Tidak ada kegiatan yang sedang berlangsung."}
+                          </p>
+                          {roomStatus.jadwal_berikutnya && (
+                            <p className="mt-2 text-xs">
+                              Jadwal berikutnya: {roomStatus.jadwal_berikutnya.nama_kegiatan} •{" "}
+                              {String(roomStatus.jadwal_berikutnya.mulai).slice(0, 5)}-
+                              {String(roomStatus.jadwal_berikutnya.selesai).slice(0, 5)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <p
+                        className={`mt-3 text-xs ${
+                          isDark ? "text-slate-400" : "text-slate-500"
+                        }`}
+                      >
+                        🕐 Waktu: {roomStatus.hari}, {roomStatus.waktu} WITA
+                      </p>
+                    </div>
+                  ) : (
                     <p
-                      className={`mt-3 text-xs ${
+                      className={`mt-3 text-sm ${
                         isDark ? "text-slate-400" : "text-slate-500"
                       }`}
                     >
-                      🕐 Waktu: {roomStatus.hari}, {roomStatus.waktu} WITA
+                      Memuat status ruangan...
                     </p>
-                  </div>
-                ) : (
-                  <p
-                    className={`mt-3 text-sm ${
-                      isDark ? "text-slate-400" : "text-slate-500"
-                    }`}
-                  >
-                    Memuat status ruangan...
-                  </p>
-                )}
-              </div>
-
-              <div
-                className={`mt-4 rounded-xl border p-4 text-sm ${
-                  isDark
-                    ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
-                    : "border-blue-200 bg-blue-50 text-blue-800"
-                }`}
-              >
-                🧭 Rute menuju <strong>{selectedRoom.nama_ruangan}</strong> akan
-                ditampilkan di sini.
-              </div>
+                  )}
+                </div>
+              )}
             </div>
-          </section>
-        )}
+          )}
+        </section>
 
         {/* ===== FASILITAS KAMPUS ===== */}
         <section

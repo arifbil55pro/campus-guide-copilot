@@ -1,0 +1,172 @@
+[
+  {
+    "slug": "perpustakaan",
+    "padName": "RoomPad_perpustakaan",
+    "display": "Perpustakaan",
+    "aliases": [
+      "perpustakaan"
+    ],
+    "floor": 1,
+    "targetThree": [
+      -6.75,
+      0.826,
+      -4.425
+    ]
+  },
+  {
+    "slug": "aula",
+    "padName": "RoomPad_aula",
+    "display": "Aula 1.1",
+    "aliases": [
+      "aula",
+      "aula 1.1",
+      "1.1"
+    ],
+    "floor": 1,
+    "targetThree": [
+      8.344,
+      0.826,
+      -2.869
+    ]
+  },
+  {
+    "slug": "python",
+    "padName": "RoomPad_python",
+    "display": "Python",
+    "aliases": [
+      "python",
+      "pyton",
+      "lab python"
+    ],
+    "floor": 2,
+    "targetThree": [
+      -8.381,
+      3.625,
+      -6.731
+    ]
+  },
+  {
+    "slug": "lab_arnold",
+    "padName": "RoomPad_lab_arnold",
+    "display": "Lab Arnold",
+    "aliases": [
+      "lab arnold",
+      "arnold"
+    ],
+    "floor": 2,
+    "targetThree": [
+      -4.444,
+      3.625,
+      -2.794
+    ]
+  },
+  {
+    "slug": "steve_jobs",
+    "padName": "RoomPad_steve_jobs",
+    "display": "Steve Jobs",
+    "aliases": [
+      "steve jobs",
+      "stave job",
+      "steve job",
+      "lab steve jobs"
+    ],
+    "floor": 2,
+    "targetThree": [
+      -7.931,
+      3.625,
+      1.856
+    ]
+  },
+  {
+    "slug": "ruang_dosen_ti",
+    "padName": "RoomPad_ruang_dosen_ti",
+    "display": "Ruang Dosen TI",
+    "aliases": [
+      "ruang dosen ti",
+      "dosen ti"
+    ],
+    "floor": 2,
+    "targetThree": [
+      6.225,
+      3.625,
+      -4.537
+    ]
+  },
+  {
+    "slug": "ruang_dosen_trkj",
+    "padName": "RoomPad_ruang_dosen_trkj",
+    "display": "Ruang Dosen TRKJ",
+    "aliases": [
+      "ruang dosen trkj",
+      "dosen trkj"
+    ],
+    "floor": 2,
+    "targetThree": [
+      12.319,
+      3.625,
+      -2.531
+    ]
+  },
+  {
+    "slug": "bill_gate",
+    "padName": "RoomPad_bill_gate",
+    "display": "Bill Gate",
+    "aliases": [
+      "bill gate",
+      "bill gates",
+      "lab bill gate"
+    ],
+    "floor": 3,
+    "targetThree": [
+      -7.012,
+      6.425,
+      -5.362
+    ]
+  },
+  {
+    "slug": "alkawarizmi",
+    "padName": "RoomPad_alkawarizmi",
+    "display": "Alkawarizmi",
+    "aliases": [
+      "alkawarizmi",
+      "al khawarizmi",
+      "al-khawarizmi"
+    ],
+    "floor": 3,
+    "targetThree": [
+      -0.05,
+      6.425,
+      -0.837
+    ]
+  },
+  {
+    "slug": "lab_linus",
+    "padName": "RoomPad_lab_linus",
+    "display": "Lab Linus",
+    "aliases": [
+      "lab linus",
+      "linus"
+    ],
+    "floor": 3,
+    "targetThree": [
+      6.825,
+      6.425,
+      -5.138
+    ]
+  },
+  {
+    "slug": "kenneth_thompson",
+    "padName": "RoomPad_kenneth_thompson",
+    "display": "Kenneth Thompson",
+    "aliases": [
+      "kenneth thompson",
+      "lab kenneth thompson"
+    ],
+    "floor": 3,
+    "targetThree": [
+      11.1,
+      6.425,
+      -1.312
+    ]
+  }
+]
