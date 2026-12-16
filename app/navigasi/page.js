@@ -180,6 +180,31 @@ export default function NavigasiPage() {
     }
   }, [selectedRoom]);
 
+  const scrollTo3DBuilding = () => {
+    if (detailLocationRef.current) {
+      detailLocationRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  };
+
+  const gtiRooms = rooms.filter((r) =>
+    String(r.nama_gedung || "")
+      .toLowerCase()
+      .includes("informatika")
+  );
+  const gtiUsedCount = gtiRooms.filter(
+    (r) => roomStatuses[r.id]?.status === "digunakan"
+  ).length;
+  const gtiFreeCount = Math.max(0, gtiRooms.length - gtiUsedCount);
+  const hasSearchQuery = search.trim().length > 0;
+  const searchedRooms = hasSearchQuery
+    ? rooms.filter((room) =>
+        room.nama_ruangan.toLowerCase().includes(search.trim().toLowerCase())
+      )
+    : [];
+
   if (!isThemeReady) {
     return <main className="min-h-screen bg-transparent" />;
   }
@@ -372,7 +397,7 @@ export default function NavigasiPage() {
           </div>
         </section>
 
-        {/* ===== HASIL DATA RUANGAN ===== */}
+        {/* ===== DAFTAR GEDUNG (MINIMALIS) & HASIL PENCARIAN ===== */}
         <section
           className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
             isDark
@@ -380,107 +405,185 @@ export default function NavigasiPage() {
               : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
           }`}
         >
-          <h2
-            className={`text-xl font-bold ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
-          >
-            📍 Daftar Ruangan
-          </h2>
-
-          <div className="mt-4 space-y-4">
-            {rooms.length > 0 ? (
-              rooms
-                .filter((room) =>
-                  room.nama_ruangan.toLowerCase().includes(search.toLowerCase())
-                )
-                .map((room) => (
-                  <div
-                    key={room.id}
-                    className={`rounded-2xl border p-5 transition-all duration-200 ${
-                      isDark
-                        ? "border-white/10 bg-black/30 hover:border-blue-400/40 hover:bg-black/50"
-                        : "border-slate-200/80 bg-white/75 hover:border-blue-400 hover:bg-white hover:shadow-md"
-                    }`}
-                  >
-                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                      <div>
-                        <h3
-                          className={`text-lg font-bold ${
-                            isDark ? "text-white" : "text-slate-900"
-                          }`}
-                        >
-                          {room.nama_ruangan}
-                        </h3>
-
-                        <p
-                          className={`mt-1 text-sm ${
-                            isDark ? "text-slate-300" : "text-slate-600"
-                          }`}
-                        >
-                          🏢 {room.nama_gedung} • Lantai{" "}
-                          {findRoom3DMeta(room.nama_ruangan)?.floor ??
-                            room.lantai}
-                        </p>
-                        {roomStatuses[room.id] && (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <p
-                              className={`text-xs font-bold ${
-                                roomStatuses[room.id].status === "digunakan"
-                                  ? isDark
-                                    ? "text-red-300"
-                                    : "text-red-700"
-                                  : isDark
-                                    ? "text-emerald-300"
-                                    : "text-emerald-700"
-                              }`}
-                            >
-                              {roomStatuses[room.id].camera_live
-                                ? roomStatuses[room.id].status === "digunakan"
-                                  ? `Sedang digunakan • ${roomStatuses[room.id].people_count} orang di ruangan`
-                                  : "Tersedia • 0 orang di ruangan"
-                                : roomStatuses[room.id].status === "digunakan"
-                                  ? `Sedang digunakan • ${roomStatuses[room.id].kegiatan}`
-                                  : "Tersedia"}
-                            </p>
-                            {roomStatuses[room.id].camera_live && (
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                                  isDark
-                                    ? "border-sky-400/30 bg-sky-500/15 text-sky-300"
-                                    : "border-sky-500/30 bg-sky-100 text-sky-800"
-                                }`}
-                              >
-                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
-                                Live AI Camera
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRoomSelect(room)}
-                        className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ${
-                          isDark
-                            ? "border border-blue-400/30 bg-blue-600/20 text-blue-200 hover:bg-blue-600 hover:text-white"
-                            : "bg-slate-900 text-white hover:bg-blue-700"
-                        }`}
-                      >
-                        🏢 Fokus 3D & Detail
-                      </button>
-                    </div>
-                  </div>
-                ))
-            ) : (
-              <p
-                className={`text-sm ${
-                  isDark ? "text-slate-400" : "text-slate-500"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              className={`text-xl font-bold ${
+                isDark ? "text-white" : "text-slate-900"
+              }`}
+            >
+              🏢 Daftar Gedung
+            </h2>
+            {hasSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className={`text-xs font-semibold transition ${
+                  isDark
+                    ? "text-blue-300 hover:text-white"
+                    : "text-blue-700 hover:text-blue-900"
                 }`}
               >
-                Memuat data ruangan...
-              </p>
+                Reset Pencarian ✕
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {/* Card Utama: Gedung GTI */}
+            <button
+              type="button"
+              onClick={scrollTo3DBuilding}
+              className={`group flex w-full cursor-pointer flex-col justify-between gap-4 rounded-2xl border p-5 text-left transition-all duration-200 sm:flex-row sm:items-center ${
+                isDark
+                  ? "border-blue-400/25 bg-black/35 hover:border-blue-400/60 hover:bg-black/55"
+                  : "border-slate-200/90 bg-white/80 hover:border-blue-500 hover:bg-white hover:shadow-md"
+              }`}
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3
+                    className={`text-lg font-extrabold ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    Gedung GTI
+                  </h3>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      isDark
+                        ? "bg-blue-500/20 text-blue-300"
+                        : "bg-blue-100 text-blue-800"
+                    }`}
+                  >
+                    3 Lantai • Denah 3D
+                  </span>
+                </div>
+
+                <p
+                  className={`mt-1 text-sm ${
+                    isDark ? "text-slate-300" : "text-slate-600"
+                  }`}
+                >
+                  Gedung Teknik Informatika • Klik untuk membuka denah 3D
+                  isometrik ruangan.
+                </p>
+
+                {gtiRooms.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-bold">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                        isDark
+                          ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      {gtiFreeCount} Kosong
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                        isDark
+                          ? "border-red-500/30 bg-red-500/15 text-red-300"
+                          : "border-red-300 bg-red-50 text-red-700"
+                      }`}
+                    >
+                      <span className="h-2 w-2 rounded-full bg-red-400" />
+                      {gtiUsedCount} Ada Orang
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <span
+                className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ${
+                  isDark
+                    ? "border border-blue-400/30 bg-blue-600/25 text-blue-200 group-hover:bg-blue-600 group-hover:text-white"
+                    : "bg-slate-900 text-white group-hover:bg-blue-700"
+                }`}
+              >
+                🏢 Buka 3D Gedung ↓
+              </span>
+            </button>
+
+            {/* Hasil ringkas jika user mengetik di Cari Ruangan */}
+            {hasSearchQuery && (
+              <div className="space-y-2 pt-2">
+                <p
+                  className={`text-xs font-semibold ${
+                    isDark ? "text-slate-400" : "text-slate-600"
+                  }`}
+                >
+                  Hasil pencarian &ldquo;{search.trim()}&rdquo; (
+                  {searchedRooms.length}):
+                </p>
+                {searchedRooms.length > 0 ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {searchedRooms.map((room) => {
+                      const st = roomStatuses[room.id];
+                      const isUsed = st?.status === "digunakan";
+                      return (
+                        <button
+                          key={room.id}
+                          type="button"
+                          onClick={() => handleRoomSelect(room)}
+                          className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
+                            isDark
+                              ? "border-white/10 bg-black/30 hover:border-blue-400/50 hover:bg-black/50"
+                              : "border-slate-200 bg-white/85 hover:border-blue-400 hover:bg-white"
+                          }`}
+                        >
+                          <div>
+                            <p
+                              className={`text-sm font-bold ${
+                                isDark ? "text-white" : "text-slate-900"
+                              }`}
+                            >
+                              {room.nama_ruangan}
+                            </p>
+                            <p
+                              className={`text-xs ${
+                                isDark ? "text-slate-400" : "text-slate-600"
+                              }`}
+                            >
+                              Lantai{" "}
+                              {findRoom3DMeta(room.nama_ruangan)?.floor ??
+                                room.lantai}
+                            </p>
+                          </div>
+                          {st && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                isUsed
+                                  ? isDark
+                                    ? "bg-red-500/20 text-red-300"
+                                    : "bg-red-100 text-red-700"
+                                  : isDark
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : "bg-emerald-100 text-emerald-700"
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isUsed ? "bg-red-400" : "bg-emerald-400"
+                                }`}
+                              />
+                              {isUsed ? "Ada Orang" : "Kosong"}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p
+                    className={`text-sm ${
+                      isDark ? "text-slate-400" : "text-slate-500"
+                    }`}
+                  >
+                    Ruangan tidak ditemukan.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </section>

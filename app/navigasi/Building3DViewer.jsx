@@ -989,35 +989,88 @@ export default function Building3DViewer({
           })}
       </div>
 
-      {/* ===== DAFTAR PINTAS RUANGAN 3D PER LANTAI (KLIK LAGI UNTUK ZOOM OUT) ===== */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        <span
-          className={`mr-1 text-xs font-semibold ${
-            isDark ? "text-slate-400" : "text-slate-600"
-          }`}
-        >
-          Lompat ke ruangan:
-        </span>
-        {ROOMS_3D_META.map((meta) => {
-          const isCurrent = matchedMeta?.slug === meta.slug;
-          return (
-            <button
-              key={meta.slug}
-              type="button"
-              onClick={() => triggerRoomToggle(meta)}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                isCurrent
-                  ? "border-blue-400 bg-blue-600 text-white shadow-sm"
-                  : isDark
-                  ? "border-white/10 bg-white/5 text-slate-300 hover:border-blue-400/40 hover:bg-blue-500/15"
-                  : "border-slate-300/70 bg-white/75 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
-              }`}
-            >
-              {meta.display}{" "}
-              <span className="opacity-60">(Lt {meta.floor})</span>
-            </button>
-          );
-        })}
+      {/* ===== DAFTAR CARD KECIL RUANGAN (HIJAU = KOSONG, MERAH = ADA ORANG) ===== */}
+      <div className="space-y-2 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`text-xs font-semibold ${
+              isDark ? "text-slate-400" : "text-slate-600"
+            }`}
+          >
+            Lompat ke ruangan:
+          </span>
+          <div
+            className={`flex items-center gap-3 text-[11px] font-semibold ${
+              isDark ? "text-slate-300" : "text-slate-600"
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              Kosong
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+              Ada Orang
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {ROOMS_3D_META.map((meta) => {
+            const isCurrent = matchedMeta?.slug === meta.slug;
+            const st = roomStatusBySlug[meta.slug];
+            const isUsed = st?.status === "digunakan";
+            const isAvail = st?.status === "tersedia";
+
+            let colorClasses = isDark
+              ? "border-white/10 bg-white/5 text-slate-300 hover:border-blue-400/40 hover:bg-blue-500/15"
+              : "border-slate-300/70 bg-white/75 text-slate-700 hover:border-blue-400 hover:bg-blue-50";
+
+            if (isUsed) {
+              colorClasses = isDark
+                ? "border-red-500/45 bg-red-500/20 text-red-200 hover:bg-red-500/35"
+                : "border-red-400/80 bg-red-100 text-red-800 hover:bg-red-200/80";
+            } else if (isAvail) {
+              colorClasses = isDark
+                ? "border-emerald-500/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35"
+                : "border-emerald-400/80 bg-emerald-100 text-emerald-800 hover:bg-emerald-200/80";
+            }
+
+            const activeRing = isCurrent
+              ? isUsed
+                ? "ring-2 ring-red-400 shadow-sm"
+                : isAvail
+                ? "ring-2 ring-emerald-400 shadow-sm"
+                : "ring-2 ring-blue-400 shadow-sm"
+              : "";
+
+            return (
+              <button
+                key={meta.slug}
+                type="button"
+                onClick={() => triggerRoomToggle(meta)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${colorClasses} ${activeRing}`}
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isUsed
+                      ? "bg-red-400"
+                      : isAvail
+                      ? "bg-emerald-400"
+                      : "bg-slate-400"
+                  }`}
+                />
+                <span>{meta.display}</span>
+                <span className="opacity-70">(Lt {meta.floor})</span>
+                {isUsed && st?.camera_live && (
+                  <span className="ml-0.5 rounded bg-red-500/25 px-1 text-[10px] font-bold">
+                    {st.people_count} org
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
