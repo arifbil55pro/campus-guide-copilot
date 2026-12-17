@@ -1,9 +1,23 @@
 /* ===== API DATA RUANGAN ===== */
 
 import pool from "@/lib/db";
+import { getSessionStudentId } from "@/lib/auth";
 
 export async function GET() {
   try {
+    const studentId = await getSessionStudentId();
+
+    if (!studentId) {
+      return Response.json(
+        {
+          message: "Sesi login tidak ditemukan. Silakan login kembali.",
+        },
+        {
+          status: 401,
+        }
+      );
+    }
+
     const result = await pool.query(`
       SELECT
         rooms.id,

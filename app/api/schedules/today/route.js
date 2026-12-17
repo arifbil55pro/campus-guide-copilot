@@ -1,4 +1,5 @@
 import pool from "@/lib/db";
+import { getSessionStudentId } from "@/lib/auth";
 
 function getWitaParts() {
   const now = new Date();
@@ -22,6 +23,18 @@ function getWitaParts() {
 
 export async function GET() {
   try {
+    const studentId = await getSessionStudentId();
+
+    if (!studentId) {
+      return Response.json(
+        {
+          success: false,
+          message: "Sesi login tidak ditemukan. Silakan login kembali.",
+        },
+        { status: 401 }
+      );
+    }
+
     const { day, time } = getWitaParts();
 
     const result = await pool.query(
