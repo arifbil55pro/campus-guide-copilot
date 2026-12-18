@@ -223,7 +223,7 @@ export default function NavigasiPage() {
         onClick={toggleTheme}
         aria-label={isDark ? "Ubah ke mode terang" : "Ubah ke mode gelap"}
         title={isDark ? "Ganti ke Light Mode" : "Ganti ke Dark Mode"}
-        className={`fixed top-5 right-5 z-30 flex h-11 w-11 items-center justify-center rounded-2xl border backdrop-blur-xl transition duration-200 hover:scale-105 active:scale-95 ${
+        className={`fixed top-5 right-5 z-30 flex h-11 w-11 items-center justify-center rounded-2xl border md:backdrop-blur-xl transition duration-200 hover:scale-105 active:scale-95 ${
           isDark
             ? "border-white/15 bg-white/10 text-amber-300 shadow-lg shadow-black/40 hover:bg-white/15"
             : "border-slate-300/80 bg-white/75 text-slate-700 shadow-md hover:bg-white"
@@ -264,12 +264,12 @@ export default function NavigasiPage() {
 
       {/* Efek Ambient Glow Biru & Merah Politala di Latar Belakang */}
       <div
-        className={`pointer-events-none fixed -top-32 -left-32 h-[28rem] w-[28rem] rounded-full blur-[130px] transition-opacity duration-300 ${
+        className={`pointer-events-none fixed -top-32 -left-32 hidden h-[28rem] w-[28rem] rounded-full blur-[130px] transition-opacity duration-300 md:block ${
           isDark ? "bg-blue-600/25" : "bg-blue-500/20"
         }`}
       />
       <div
-        className={`pointer-events-none fixed -bottom-32 -right-32 h-[28rem] w-[28rem] rounded-full blur-[130px] transition-opacity duration-300 ${
+        className={`pointer-events-none fixed -bottom-32 -right-32 hidden h-[28rem] w-[28rem] rounded-full blur-[130px] transition-opacity duration-300 md:block ${
           isDark ? "bg-red-600/20" : "bg-red-500/15"
         }`}
       />
@@ -280,7 +280,7 @@ export default function NavigasiPage() {
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <Link
               href="/"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold md:backdrop-blur-md transition ${
                 isDark
                   ? "border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
                   : "border-slate-300/80 bg-white/70 text-slate-700 hover:bg-white"
@@ -319,7 +319,7 @@ export default function NavigasiPage() {
 
         {/* ===== CAMPUS MAP ===== */}
         <section
-          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+          className={`mb-6 rounded-3xl border p-6 md:backdrop-blur-xl transition-all ${
             isDark
               ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
               : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
@@ -360,7 +360,7 @@ export default function NavigasiPage() {
 
         {/* ===== PENCARIAN RUANGAN ===== */}
         <section
-          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+          className={`mb-6 rounded-3xl border p-6 md:backdrop-blur-xl transition-all ${
             isDark
               ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
               : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
@@ -399,7 +399,7 @@ export default function NavigasiPage() {
 
         {/* ===== DAFTAR GEDUNG (MINIMALIS) & HASIL PENCARIAN ===== */}
         <section
-          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+          className={`mb-6 rounded-3xl border p-6 md:backdrop-blur-xl transition-all ${
             isDark
               ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
               : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
@@ -591,7 +591,7 @@ export default function NavigasiPage() {
         {/* ===== DENAH GEDUNG 3D ISOMETRIK & DETAIL RUANGAN ===== */}
         <section
           ref={detailLocationRef}
-          className={`mb-6 rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+          className={`mb-6 rounded-3xl border p-6 md:backdrop-blur-xl transition-all ${
             isDark
               ? "border-blue-400/30 bg-white/[0.08] shadow-[0_8px_32px_0_rgba(0,0,0,0.6)]"
               : "border-blue-300 bg-white/80 shadow-[0_8px_32px_0_rgba(30,58,138,0.15)]"
@@ -791,7 +791,7 @@ export default function NavigasiPage() {
 
         {/* ===== FASILITAS KAMPUS ===== */}
         <section
-          className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+          className={`rounded-3xl border p-6 md:backdrop-blur-xl transition-all ${
             isDark
               ? "border-white/15 bg-white/[0.06] shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]"
               : "border-white/90 bg-white/65 shadow-[0_8px_32px_0_rgba(30,58,138,0.1)]"
