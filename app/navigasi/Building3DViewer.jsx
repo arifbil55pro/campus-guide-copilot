@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /* ===== KONVERSI KOORDINAT DENAH (s, t) -> THREE.JS (X, Z) ===== */
 const SCALE_PX = 0.075;
@@ -172,7 +171,7 @@ export function findRoom3DMeta(roomName) {
     ROOMS_3D_META.find(
       (m) =>
         m.aliases.includes(norm) ||
-        m.aliases.some((alias) => norm.includes(alias) || alias.includes(norm))
+        m.aliases.some((alias) => norm.includes(alias) || alias.includes(norm)),
     ) || null
   );
 }
@@ -213,7 +212,7 @@ export default function Building3DViewer({
 
   const matchedMeta = useMemo(
     () => (selectedRoom ? findRoom3DMeta(selectedRoom.nama_ruangan) : null),
-    [selectedRoom]
+    [selectedRoom],
   );
   const unmappedNotice = Boolean(selectedRoom && !matchedMeta);
 
@@ -286,15 +285,10 @@ export default function Building3DViewer({
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 480;
     const aspect = width / height;
-    const isLowEndOrMobile =
-      typeof window !== "undefined" &&
-      (window.matchMedia("(max-width: 768px)").matches ||
-        window.matchMedia("(pointer: coarse)").matches ||
-        (navigator.deviceMemory && navigator.deviceMemory <= 4));
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(
-      initialDarkRef.current ? "#0d1622" : "#182635"
+      initialDarkRef.current ? "#0d1622" : "#182635",
     );
 
     const camera = new THREE.OrthographicCamera(
@@ -303,19 +297,17 @@ export default function Building3DViewer({
       BASE_FRUSTUM_SIZE / 2,
       -BASE_FRUSTUM_SIZE / 2,
       -100,
-      250
+      250,
     );
     camera.position.copy(DEFAULT_TARGET).add(ISO_CAMERA_OFFSET);
     camera.lookAt(DEFAULT_TARGET);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isLowEndOrMobile,
-      powerPreference: isLowEndOrMobile ? "default" : "high-performance",
+      antialias: true,
+      powerPreference: "high-performance",
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(
-      isLowEndOrMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2)
-    );
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -372,7 +364,7 @@ export default function Building3DViewer({
       eng.pinAnchors[m.slug] = new THREE.Vector3(
         m.targetThree[0],
         m.targetThree[1] + 0.95,
-        m.targetThree[2]
+        m.targetThree[2],
       );
     });
 
@@ -396,9 +388,6 @@ export default function Building3DViewer({
           root.name = `FloorGroup_${flNum}`;
           root.updateMatrixWorld(true);
 
-          const mergeBuckets = new Map();
-          const toDetach = [];
-
           root.traverse((child) => {
             if (!child.isMesh) return;
 
@@ -421,14 +410,20 @@ export default function Building3DViewer({
               eng.pinAnchors[slug] = new THREE.Vector3(
                 center.x,
                 center.y + 1.55,
-                center.z
+                center.z,
               );
               return;
             }
 
-            if (isWallMeshName(child.name) && child.geometry?.attributes?.position) {
-              child.userData.floor = flNum;
-              eng.solidMeshesByFloor[flNum].push(child);
+            // Simpan mesh solid untuk raycast akurat (mencegah klik tembus ke lantai bawah!)
+            child.userData.floor = flNum;
+            eng.solidMeshesByFloor[flNum].push(child);
+
+            // Simpan backup vertex dinding untuk pemangkasan dinding atas saat lantai sedang aktif
+            if (
+              isWallMeshName(child.name) &&
+              child.geometry?.attributes?.position
+            ) {
               child.geometry = child.geometry.clone();
               const posAttr = child.geometry.attributes.position;
               eng.wallRecordsByFloor[flNum].push({
@@ -436,53 +431,7 @@ export default function Building3DViewer({
                 isCap: child.name.includes("_Cap"),
                 origArray: Float32Array.from(posAttr.array),
               });
-              return;
             }
-
-            // Gabungkan mesh statis (meja, kursi, tangga, pintu, lantai, label) per material
-            // untuk memangkas draw calls secara drastis di HP RAM rendah
-            if (!Array.isArray(child.material) && child.geometry?.attributes?.position) {
-              let geom = child.geometry.index
-                ? child.geometry.toNonIndexed()
-                : child.geometry.clone();
-              geom.applyMatrix4(child.matrixWorld);
-              if (!geom.attributes.normal) {
-                geom.computeVertexNormals();
-              }
-              for (const attrName of Object.keys(geom.attributes)) {
-                if (attrName !== "position" && attrName !== "normal") {
-                  geom.deleteAttribute(attrName);
-                }
-              }
-              if (!mergeBuckets.has(child.material)) {
-                mergeBuckets.set(child.material, []);
-              }
-              mergeBuckets.get(child.material).push(geom);
-              toDetach.push(child);
-            } else {
-              child.userData.floor = flNum;
-              eng.solidMeshesByFloor[flNum].push(child);
-            }
-          });
-
-          // Hapus mesh kecil asli dan pasang hasil penggabungan per material
-          toDetach.forEach((mesh) => {
-            if (mesh.parent) mesh.parent.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-          });
-
-          let batchIdx = 0;
-          mergeBuckets.forEach((geoms, material) => {
-            if (geoms.length === 0) return;
-            const mergedGeo = mergeGeometries(geoms, false);
-            geoms.forEach((g) => g.dispose());
-            if (!mergedGeo) return;
-            batchIdx += 1;
-            const mergedMesh = new THREE.Mesh(mergedGeo, material);
-            mergedMesh.name = `MergedStatic_F${flNum}_${batchIdx}`;
-            mergedMesh.userData.floor = flNum;
-            root.add(mergedMesh);
-            eng.solidMeshesByFloor[flNum].push(mergedMesh);
           });
 
           eng.floorGroups[flNum] = root;
@@ -559,7 +508,6 @@ export default function Building3DViewer({
     };
 
     const onPointerMove = (ev) => {
-      if (ev.pointerType === "touch") return;
       const hitMeta = detectRoomAtEvent(ev);
       eng.hoveredSlug = hitMeta ? hitMeta.slug : null;
       renderer.domElement.style.cursor = hitMeta ? "pointer" : "grab";
@@ -572,7 +520,7 @@ export default function Building3DViewer({
     const onPointerUp = (ev) => {
       const dist = Math.hypot(
         ev.clientX - pointerDownPos.x,
-        ev.clientY - pointerDownPos.y
+        ev.clientY - pointerDownPos.y,
       );
       if (dist > 6) return;
 
@@ -606,16 +554,11 @@ export default function Building3DViewer({
     };
     window.addEventListener("resize", handleResize);
 
-    let animId = null;
-    let isInViewport = true;
+    let animId;
     const clock = new THREE.Clock();
     const projVec = new THREE.Vector3();
 
     const animate = () => {
-      if (!isInViewport || document.hidden) {
-        animId = null;
-        return;
-      }
       animId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
@@ -676,7 +619,11 @@ export default function Building3DViewer({
         const px = projVec.x * halfW + halfW;
         const py = -projVec.y * halfH + halfH;
         const outOfBounds =
-          projVec.z > 1 || px < -50 || px > halfW * 2 + 50 || py < -30 || py > halfH * 2 + 40;
+          projVec.z > 1 ||
+          px < -50 ||
+          px > halfW * 2 + 50 ||
+          py < -30 ||
+          py > halfH * 2 + 40;
         el.style.display = outOfBounds ? "none" : "block";
         if (!outOfBounds) {
           el.style.transform = `translate(-50%, -100%) translate(${px}px, ${py}px)`;
@@ -684,43 +631,11 @@ export default function Building3DViewer({
       });
     };
 
-    const startLoop = () => {
-      if (animId === null && isInViewport && !document.hidden) {
-        animate();
-      }
-    };
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        isInViewport = entry.isIntersecting;
-        if (isInViewport) {
-          startLoop();
-        } else if (animId !== null) {
-          cancelAnimationFrame(animId);
-          animId = null;
-        }
-      },
-      { threshold: 0.02 }
-    );
-    observer.observe(container);
-
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        startLoop();
-      } else if (animId !== null) {
-        cancelAnimationFrame(animId);
-        animId = null;
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    startLoop();
+    animate();
 
     return () => {
       cancelled = true;
-      if (animId !== null) cancelAnimationFrame(animId);
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
@@ -871,7 +786,11 @@ export default function Building3DViewer({
     const eng = engineRef.current;
     if (!eng.camera) return;
     eng.isAnimatingCamera = false;
-    eng.camera.zoom = THREE.MathUtils.clamp(eng.camera.zoom * factor, 0.65, 4.5);
+    eng.camera.zoom = THREE.MathUtils.clamp(
+      eng.camera.zoom * factor,
+      0.65,
+      4.5,
+    );
     eng.camera.updateProjectionMatrix();
   };
 
@@ -898,8 +817,8 @@ export default function Building3DViewer({
                   active
                     ? "bg-blue-600 text-white shadow-md shadow-blue-900/40"
                     : isDark
-                    ? "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15"
-                    : "border border-slate-300/80 bg-white/80 text-slate-700 hover:bg-slate-200/70"
+                      ? "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15"
+                      : "border border-slate-300/80 bg-white/80 text-slate-700 hover:bg-slate-200/70"
                 }`}
               >
                 🏢 Lantai {fl}
@@ -977,13 +896,14 @@ export default function Building3DViewer({
 
         {/* Petunjuk Singkat Kontrol */}
         <div className="pointer-events-none absolute right-3 bottom-3 z-20 hidden rounded-xl border border-white/10 bg-slate-950/70 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur-md sm:block">
-          Klik lantai/dinding ruangan untuk zoom • Klik lagi untuk zoom out • Geser: Klik Kiri
+          Klik lantai/dinding ruangan untuk zoom • Klik lagi untuk zoom out •
+          Geser: Klik Kiri
         </div>
 
         {unmappedNotice && selectedRoom && (
           <div className="absolute bottom-3 left-3 z-20 max-w-xs rounded-xl border border-amber-400/35 bg-slate-950/85 px-3.5 py-2 text-xs text-amber-200 backdrop-blur-md">
-            📌 Posisi spesifik <strong>{selectedRoom.nama_ruangan}</strong> belum
-            ditandai di denah 3D — menampilkan Lantai {activeFloor}.
+            📌 Posisi spesifik <strong>{selectedRoom.nama_ruangan}</strong>{" "}
+            belum ditandai di denah 3D — menampilkan Lantai {activeFloor}.
           </div>
         )}
 
@@ -1027,8 +947,8 @@ export default function Building3DViewer({
                           isUsed
                             ? "bg-red-400"
                             : isAvail
-                            ? "bg-emerald-400"
-                            : "bg-blue-400"
+                              ? "bg-emerald-400"
+                              : "bg-blue-400"
                         }`}
                       />
                       <span
@@ -1132,8 +1052,8 @@ export default function Building3DViewer({
               ? isUsed
                 ? "ring-2 ring-red-400 shadow-sm"
                 : isAvail
-                ? "ring-2 ring-emerald-400 shadow-sm"
-                : "ring-2 ring-blue-400 shadow-sm"
+                  ? "ring-2 ring-emerald-400 shadow-sm"
+                  : "ring-2 ring-blue-400 shadow-sm"
               : "";
 
             return (
@@ -1148,8 +1068,8 @@ export default function Building3DViewer({
                     isUsed
                       ? "bg-red-400"
                       : isAvail
-                      ? "bg-emerald-400"
-                      : "bg-slate-400"
+                        ? "bg-emerald-400"
+                        : "bg-slate-400"
                   }`}
                 />
                 <span>{meta.display}</span>
