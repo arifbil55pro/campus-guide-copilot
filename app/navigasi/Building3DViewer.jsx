@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MapControls } from "three/addons/controls/MapControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /* ===== KONVERSI KOORDINAT DENAH (s, t) -> THREE.JS (X, Z) ===== */
 const SCALE_PX = 0.075;
@@ -285,6 +286,11 @@ export default function Building3DViewer({
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 480;
     const aspect = width / height;
+    const isLowEndOrMobile =
+      typeof window !== "undefined" &&
+      (window.matchMedia("(max-width: 768px)").matches ||
+        window.matchMedia("(pointer: coarse)").matches ||
+        (navigator.deviceMemory && navigator.deviceMemory <= 4));
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(
@@ -303,11 +309,13 @@ export default function Building3DViewer({
     camera.lookAt(DEFAULT_TARGET);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
+      antialias: !isLowEndOrMobile,
+      powerPreference: isLowEndOrMobile ? "default" : "high-performance",
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isLowEndOrMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -388,6 +396,9 @@ export default function Building3DViewer({
           root.name = `FloorGroup_${flNum}`;
           root.updateMatrixWorld(true);
 
+          const mergeBuckets = new Map();
+          const toDetach = [];
+
           root.traverse((child) => {
             if (!child.isMesh) return;
 
@@ -415,15 +426,12 @@ export default function Building3DViewer({
               return;
             }
 
-            // Simpan mesh solid untuk raycast akurat (mencegah klik tembus ke lantai bawah!)
-            child.userData.floor = flNum;
-            eng.solidMeshesByFloor[flNum].push(child);
-
-            // Simpan backup vertex dinding untuk pemangkasan dinding atas saat lantai sedang aktif
             if (
               isWallMeshName(child.name) &&
               child.geometry?.attributes?.position
             ) {
+              child.userData.floor = flNum;
+              eng.solidMeshesByFloor[flNum].push(child);
               child.geometry = child.geometry.clone();
               const posAttr = child.geometry.attributes.position;
               eng.wallRecordsByFloor[flNum].push({
@@ -431,7 +439,54 @@ export default function Building3DViewer({
                 isCap: child.name.includes("_Cap"),
                 origArray: Float32Array.from(posAttr.array),
               });
+              return;
             }
+
+            // Gabungkan mesh statis per material untuk memangkas draw calls secara drastis
+            if (
+              !Array.isArray(child.material) &&
+              child.geometry?.attributes?.position
+            ) {
+              const geom = child.geometry.index
+                ? child.geometry.toNonIndexed()
+                : child.geometry.clone();
+              geom.applyMatrix4(child.matrixWorld);
+              if (!geom.attributes.normal) {
+                geom.computeVertexNormals();
+              }
+              for (const attrName of Object.keys(geom.attributes)) {
+                if (attrName !== "position" && attrName !== "normal") {
+                  geom.deleteAttribute(attrName);
+                }
+              }
+              if (!mergeBuckets.has(child.material)) {
+                mergeBuckets.set(child.material, []);
+              }
+              mergeBuckets.get(child.material).push(geom);
+              toDetach.push(child);
+            } else {
+              child.userData.floor = flNum;
+              eng.solidMeshesByFloor[flNum].push(child);
+            }
+          });
+
+          toDetach.forEach((mesh) => {
+            if (mesh.parent) mesh.parent.remove(mesh);
+            if (mesh.geometry) mesh.geometry.dispose();
+          });
+
+          let batchIdx = 0;
+          mergeBuckets.forEach((geoms, material) => {
+            if (geoms.length === 0) return;
+            const mergedGeo = mergeGeometries(geoms, false);
+            geoms.forEach((g) => g.dispose());
+            if (!mergedGeo) return;
+            batchIdx += 1;
+            const mergedMesh = new THREE.Mesh(mergedGeo, material);
+            mergedMesh.name = `MergedStatic_F${flNum}_${batchIdx}`;
+            mergedMesh.userData.floor = flNum;
+            root.add(mergedMesh);
+            eng.solidMeshesByFloor[flNum].push(mergedMesh);
           });
 
           eng.floorGroups[flNum] = root;
@@ -507,17 +562,27 @@ export default function Building3DViewer({
       return null;
     };
 
+    let lastHoverCheck = 0;
+    let isPointerDragging = false;
+
     const onPointerMove = (ev) => {
+      if (ev.pointerType === "touch" || isPointerDragging) return;
+      const now = performance.now();
+      if (now - lastHoverCheck < 75) return;
+      lastHoverCheck = now;
+
       const hitMeta = detectRoomAtEvent(ev);
       eng.hoveredSlug = hitMeta ? hitMeta.slug : null;
       renderer.domElement.style.cursor = hitMeta ? "pointer" : "grab";
     };
 
     const onPointerDown = (ev) => {
+      isPointerDragging = true;
       pointerDownPos = { x: ev.clientX, y: ev.clientY };
     };
 
     const onPointerUp = (ev) => {
+      isPointerDragging = false;
       const dist = Math.hypot(
         ev.clientX - pointerDownPos.x,
         ev.clientY - pointerDownPos.y,
@@ -554,24 +619,34 @@ export default function Building3DViewer({
     };
     window.addEventListener("resize", handleResize);
 
-    let animId;
+    let animId = null;
+    let isInViewport = true;
     const clock = new THREE.Clock();
     const projVec = new THREE.Vector3();
+    const prevTargetVec = new THREE.Vector3();
+    const deltaMoveVec = new THREE.Vector3();
+    const desiredCamPosVec = new THREE.Vector3();
 
     const animate = () => {
+      if (!isInViewport || document.hidden) {
+        animId = null;
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
 
       if (eng.isAnimatingCamera) {
-        const prevTarget = controls.target.clone();
-        controls.target.lerp(eng.goalTarget, 0.11);
-        const deltaMove = controls.target.clone().sub(prevTarget);
-        camera.position.add(deltaMove);
+        const smooth = 1 - Math.exp(-8.5 * dt);
+        prevTargetVec.copy(controls.target);
+        controls.target.lerp(eng.goalTarget, smooth);
+        deltaMoveVec.copy(controls.target).sub(prevTargetVec);
+        camera.position.add(deltaMoveVec);
 
-        const desiredCamPos = controls.target.clone().add(ISO_CAMERA_OFFSET);
-        camera.position.lerp(desiredCamPos, 0.11);
+        desiredCamPosVec.copy(controls.target).add(ISO_CAMERA_OFFSET);
+        camera.position.lerp(desiredCamPosVec, smooth);
 
-        camera.zoom = THREE.MathUtils.lerp(camera.zoom, eng.goalZoom, 0.11);
+        camera.zoom = THREE.MathUtils.lerp(camera.zoom, eng.goalZoom, smooth);
         camera.updateProjectionMatrix();
 
         if (
@@ -631,11 +706,44 @@ export default function Building3DViewer({
       });
     };
 
-    animate();
+    const startLoop = () => {
+      if (animId === null && isInViewport && !document.hidden) {
+        clock.getDelta();
+        animate();
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isInViewport = entry.isIntersecting;
+        if (isInViewport) {
+          startLoop();
+        } else if (animId !== null) {
+          cancelAnimationFrame(animId);
+          animId = null;
+        }
+      },
+      { threshold: 0.02 },
+    );
+    observer.observe(container);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        startLoop();
+      } else if (animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    startLoop();
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(animId);
+      if (animId !== null) cancelAnimationFrame(animId);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", handleResize);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
